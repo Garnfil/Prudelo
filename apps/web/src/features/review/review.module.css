@@ -1,0 +1,89 @@
+.selectionBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  border-block: 1px solid var(--color-border);
+  padding: 18px 0;
+  margin: 22px 0;
+}
+.selectionBar label,
+.check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+}
+.selectionBar p {
+  flex-basis: 100%;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+.selectionBar input,
+.check input,
+.reviewRow > input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--color-primary);
+}
+.reviewRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 18px;
+  padding: 22px 0;
+}
+.reviewRow + article {
+  border-top: 1px solid var(--color-border);
+}
+.reviewRow h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.reviewRow > strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.reviewRow > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.detail {
+  margin-top: 24px;
+}
+.source {
+  margin: 0 0 20px;
+  border-left: 3px solid var(--color-primary);
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.preview {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.preview h3 {
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+@media (max-width: 800px) {
+  .reviewRow {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+  }
+  .reviewRow > strong {
+    grid-column: 2;
+  }
+  .reviewRow > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

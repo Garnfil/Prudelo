@@ -1,0 +1,45 @@
+{
+  "name": "prudelo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0",
+    "npm": ">=10"
+  },
+  "scripts": {
+    "setup:local": "node scripts/setup-local.mjs",
+    "test": "npm run build -w @prudelo/contracts && npm run test -w @prudelo/api",
+    "test:e2e": "npm run build -w @prudelo/contracts && npm run test:e2e -w @prudelo/web",
+    "predev": "npm run build -w @prudelo/contracts",
+    "dev": "concurrently -k -n contracts,api,web \"npm run dev -w @prudelo/contracts\" \"npm run dev -w @prudelo/api\" \"npm run dev -w @prudelo/web\"",
+    "build": "npm run build -w @prudelo/contracts && npm run build -w @prudelo/api && npm run build -w @prudelo/web",
+    "typecheck": "npm run build -w @prudelo/contracts && npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "npm run db:generate -w @prudelo/api",
+    "db:migrate": "npm run db:migrate -w @prudelo/api"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {    
+      "esbuild": "0.25.12"
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.5",
+    "concurrently": "10.0.7",
+    "eslint": "10.15.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.8",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0"
+  }
+}

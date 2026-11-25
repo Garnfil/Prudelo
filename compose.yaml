@@ -1,0 +1,68 @@
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-prudelo}
+      POSTGRES_USER: ${POSTGRES_USER:-prudelo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-prudelo_local_only}
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    command: npm run dev -w @prudelo/api
+    environment:
+      NODE_ENV: development
+      API_HOST: 0.0.0.0
+      API_PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-prudelo}:${POSTGRES_PASSWORD:-prudelo_local_only}@db:5432/${POSTGRES_DB:-prudelo}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      OWNER_GOOGLE_SUB: ${OWNER_GOOGLE_SUB:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:3001/api/auth/google/callback}
+      GOOGLE_GMAIL_REDIRECT_URI: ${GOOGLE_GMAIL_REDIRECT_URI:-http://localhost:3001/api/gmail/callback}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+    ports:
+      - '127.0.0.1:3001:3001'
+    volumes:
+      - ./apps/api/src:/app/apps/api/src
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: .
+    command: npm run dev -w @prudelo/web -- --host 0.0.0.0
+    environment:
+      API_PROXY_TARGET: http://api:3001
+    ports:
+      - '127.0.0.1:5173:5173'
+    volumes:
+      - ./apps/web/src:/app/apps/web/src
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

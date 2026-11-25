@@ -1,0 +1,175 @@
+# Prudelo
+
+Prudelo is a personal finance application that combines income and expense tracking, reviewed Gmail imports, basic obligations, and an AI chat interface. It starts as a locally hosted, single-user application, with data ownership designed for additional users later.
+
+## Project documentation
+
+Read these documents in order before implementing:
+
+1. [Project description, agreed scope, and acceptance criteria](docs/PROJECT.md)
+2. [Frontend-to-backend architecture](docs/ARCHITECTURE.md)
+3. [Frontend interface and design plan](docs/FRONTEND.md)
+4. [Phased implementation and verification plan](docs/IMPLEMENTATION.md)
+5. [Implemented manual finance rules and API](docs/MANUAL_FINANCE.md)
+6. [Implemented review and obligation rules and API](docs/REVIEW_AND_OBLIGATIONS.md)
+
+## Status
+
+Phases 1–3 are implemented: owner-restricted Google login, PostgreSQL sessions, account setup, manual finance, weekly budgets, versioned proposal review/bulk approval, and obligations with partial payment links in the Calm Ledger app shell. Google sign-in must be configured locally before you can use the authenticated workspace. Real Google exchange and creation of an authenticated PostgreSQL session were verified on November 22, 2026; the owner's browser-refresh confirmation remains pending. Automated regression checks use mocked identity/browser fixtures. Gmail imports and AI remain later phases.
+
+The product decisions in PROJECT.md were agreed with the owner. Architecture choices are the implementation baseline. The owner approved Calm Ledger and authorized Phases 2 and 3 while keeping real Google testing deferred. Transactions, Accounts, Budget, Review, and Obligations are available after setup; the AI composer and Gmail action remain disabled until their features exist.
+
+## Directory structure
+
+```text
+apps/
+  web/src/
+    app/                 # Router and React providers
+    components/ui/       # Shared interface primitives
+    features/            # Auth, setup, manual finance, review, obligations, budgets
+    lib/                 # API client helpers
+    styles/              # Calm Ledger tokens and global styles
+  api/
+    src/
+      config/            # Validated backend environment
+      db/                # Identity, ledger, review, obligations, budget, audit schema
+      lib/               # Logging and infrastructure helpers
+      modules/           # Auth, finance, proposals, Gmail, budgets, chat, AI
+      jobs/              # Future durable import processing
+    drizzle/             # Versioned SQL migrations and metadata
+    test/                # PostgreSQL integration/security tests
+    drizzle.config.ts
+packages/
+  contracts/src/         # Shared runtime schemas and TypeScript types
+docs/
+```
+
+Remaining empty feature/module directories are intentional placeholders, not implemented functionality. Browser tests are in apps/web/e2e.
+
+## Local development
+
+Prerequisites: Node.js 22.12+ on the supported 22.x line (or Node 24+), npm 10+, and Docker Desktop with Linux containers for local PostgreSQL.
+
+```powershell
+npm ci
+npm run setup:local
+docker compose up -d --wait db
+npm run db:migrate
+npm run dev
+```
+
+Open [Prudelo](http://localhost:5173), using localhost consistently rather than mixing it with 127.0.0.1. Login cookies are host-bound. The API health endpoint is [localhost:3001/api/health](http://localhost:3001/api/health); [localhost:3001/api/ready](http://localhost:3001/api/ready) checks database tables and session configuration. Without Google credentials, the login page explains that sign-in is unavailable; there is no development login bypass.
+
+The root dev command builds shared contracts once, then watches contracts, API, and frontend together. All services bind to localhost by default. The setup command creates .env if needed and generates SESSION_SECRET only when absent/blank; existing credentials are preserved. Keep .env private. Sample database credentials are local-only. Once PostgreSQL has initialized its volume, changing a password in .env alone does not update the stored database role.
+
+To start only PostgreSQL for host-based development:
+
+```powershell
+docker compose up -d db
+```
+
+To run the entire development stack in Docker instead, prepare .env first and apply migrations before using login:
+
+```powershell
+npm run setup:local
+docker compose up -d --wait db
+docker compose build
+docker compose run --rm --no-deps api npm run db:migrate
+docker compose up api web
+```
+
+Do not run the host dev servers and full Docker stack on the same ports simultaneously. Frontend/API source directories are mounted for hot reload. Rebuild Docker after dependency, configuration, or shared-contract changes. Database data persists in a named volume; it is not a backup. Docker images must be downloaded on first use.
+
+## Checks and builds
+
+```powershell
+npm run typecheck
+npm run lint
+npm run format:check
+npm run build
+npm test
+```
+
+Use npm run format to apply formatting. The frontend builds to apps/web/dist; the API builds to apps/api/dist. Build the whole workspace before starting the compiled API with npm run start -w @prudelo/api. The API currently serves JSON only; compiled frontend hosting is deferred.
+
+The API integration tests need PostgreSQL and a role with CREATEDB. They create a uniquely named disposable prudelo_test_* database, apply real migrations, then remove only that database. They use TEST_DATABASE_URL when provided, otherwise a localhost DATABASE_URL. Google exchange is mocked in tests; no live Google or OpenAI requests occur.
+
+For browser tests, either install Playwright Chromium once:
+
+```powershell
+npm exec -w @prudelo/web -- playwright install chromium
+npm run test:e2e
+```
+
+Or use installed Chrome on Windows:
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = 'chrome'
+npm run test:e2e
+```
+
+Browser tests start Vite when needed and mock API responses to verify UI behavior. Actual persistence and security are verified separately by PostgreSQL tests. Screenshots and traces are ignored under apps/web/test-results.
+
+## Configure Google login
+
+1. Create/select a Google Cloud project and configure its OAuth consent screen. For a testing app, add your owner account as a test user.
+2. Create an OAuth client of type Web application. Register exactly http://localhost:3001/api/auth/google/callback as an authorized redirect URI.
+3. In local .env, set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and OWNER_EMAIL. Keep the generated SESSION_SECRET. Do not paste credentials into chat or commit .env.
+4. Restart the backend and open http://localhost:5173. Continue with Google using the configured owner account.
+5. Complete the chat-home setup card. Enter balances at the beginning of the selected date. Credit/loan amounts are entered as amounts owed and stored as negative liability balances.
+
+Only openid/email/profile are requested in this phase. No Gmail scopes or Google access/refresh tokens are persisted. The first verified permitted identity is bound by its stable Google subject; another subject cannot replace it just by matching the configured email. OWNER_GOOGLE_SUB can optionally pin the allowed subject explicitly.
+
+Google sign-in is implemented, including readable recovery for expired/reused sign-in attempts. Real Google exchange and authenticated session creation were verified before Phase 4; browser-refresh confirmation remains pending. Automated tests alone do not establish that a Cloud OAuth client is configured correctly. If Google shows redirect_uri_mismatch, register the exact GOOGLE_REDIRECT_URI above in the Web application client. After editing .env, restart the backend; dotenv does not hot-reload credentials.
+
+The backend needs outbound HTTPS access to Google's token and signing-key endpoints. When starting Prudelo through Codex, allow network access for npm run dev; a restricted process can serve the local login page and redirect to Google but still fail on the callback's server-side exchange. Running npm run dev in your normal terminal is also supported. Keep TLS verification enabled. A network restriction is an operating-environment issue and is not covered by the mocked Google exchange tests.
+
+References: [Google web-server OAuth](https://developers.google.com/identity/protocols/oauth2/web-server), [OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect), and [Express sessions](https://expressjs.com/en/resources/middleware/session/).
+
+## Database tooling
+
+Set DATABASE_URL in .env before database commands. Apply all checked-in migrations: identity/account/session, ledger/category/budget/audit, and review/obligations. Existing user categories are backfilled; existing opening balances are preserved.
+
+```powershell
+npm run db:generate
+npm run db:migrate
+```
+
+Use existing migrations on startup; generate a new migration only after an intentional schema change. Do not edit an already applied migration or use a destructive schema reset on personal data.
+
+## Dependency notes
+
+Direct dependencies are pinned to exact versions and package-lock.json records the resolved workspace tree. A scoped override replaces the legacy @esbuild-kit/core-utils dependency on esbuild 0.18 with patched esbuild 0.25.12, also used by the installed Drizzle CLI. Both synchronous and asynchronous loader transforms were checked. Reassess this override when upgrading Drizzle; do not remove it without checking the dependency audit.
+
+## Verification
+
+Verified on November 22, 2026:
+
+- TypeScript checks, ESLint, Prettier checks, and frontend/backend builds.
+- Owner allowlist, OAuth state/nonce/PKCE, verified email, session rotation/restoration/expiry/logout, CSRF, ownership, atomic setup, local dates, and integer-centavo parsing.
+- Browser login/setup/accounts/logout behavior at desktop and mobile widths down to 320px, with mocked API responses.
+- PostgreSQL manual-finance reconciliation, principal-versus-spending semantics, linked refunds, idempotency, correction/void behavior, ownership, filtering, opening/date boundaries, weekly limits, and range-error rollback.
+- Browser manual transfer/retry/edit/void/category and budget flows, including negative remaining allowance, with mocked API responses. See docs/MANUAL_FINANCE.md for financial conventions.
+- Valid dependency tree and zero reported npm audit vulnerabilities after the scoped override.
+- PostgreSQL container startup and real migrations from an empty disposable database. Full web/API container images have not been built or run in this phase.
+
+No live Google or OpenAI API calls were made. Phase 2 proceeds under explicit owner authorization while Phase 1's real Google sign-in acceptance check remains deferred; see docs/IMPLEMENTATION.md.
+
+## Core constraints
+
+- React/TypeScript frontend; Express/TypeScript backend; PostgreSQL; Docker.
+- Google login; Gmail API; OpenAI SDK/API.
+- Personal use initially, PHP only, separate financial accounts.
+- Local Docker operation and a US$10 monthly ceiling; target a US$5 application allowance for AI with US$5 contingency.
+- AI changes require explicit confirmation. Pending proposals do not affect balances or budgets.
+- Deterministic backend calculations; AI interprets and explains.
+
+## Guidance for implementation agents
+
+- Preserve the agreed MVP boundary and document changes to it.
+- Follow the phase order and completion criteria in IMPLEMENTATION.md.
+- Distinguish confirmed product requirements from proposed implementation/design defaults.
+- Never fabricate provider email formats, API credentials, live financial data, or completed verification.
+- Keep unresolved imports editable; do not invent missing financial facts.
+- Recheck provider documentation, model availability, pricing, and OAuth requirements before integrating live services.
+- Phases 1–3 are implemented. Deployment, Gmail importing, and AI integration remain future work. Live Google activation is the current acceptance task before Phase 4.

@@ -1,0 +1,189 @@
+.page {
+  max-width: 1240px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding: 32px 48px;
+  display: flex;
+  flex-direction: column;
+}
+.page header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.brand {
+  color: var(--color-primary);
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -1.8px;
+}
+.personal {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 90px;
+  align-items: center;
+  margin: auto 0;
+  padding: 80px 0;
+}
+.eyebrow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  color: var(--color-primary);
+}
+.story h1 {
+  font-size: clamp(38px, 5vw, 62px);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -2.5px;
+  margin: 24px 0;
+}
+.story > p {
+  font-size: 16px;
+  color: var(--color-text-secondary);
+  max-width: 380px;
+}
+.rule {
+  height: 1px;
+  background: var(--color-border);
+  margin: 36px 0 24px;
+  max-width: 320px;
+}
+.story .promise {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+.card {
+  padding: 36px;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+}
+.mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 46px;
+  border-radius: 12px;
+  font-size: 34px;
+  font-weight: 700;
+  color: white;
+  background: var(--color-primary);
+  letter-spacing: -2px;
+  margin-bottom: 30px;
+}
+.card h2 {
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: -0.8px;
+}
+.card > p {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  margin-top: 14px;
+}
+.signin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  background: var(--color-primary);
+  color: white;
+  border: 0;
+  border-radius: 8px;
+  padding: 14px 12px;
+  min-height: 48px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  margin-top: 30px;
+}
+.signin:disabled {
+  background: #e4eadf;
+  color: var(--color-text-secondary);
+}
+.google {
+  background: white;
+  color: var(--color-primary);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+.dataNote {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding-top: 22px;
+  border-top: 1px solid var(--color-border);
+  margin-top: 24px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+.dataNote svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.card .notice {
+  font-size: 12px;
+}
+.card .error,
+.error {
+  color: var(--color-error);
+  font-size: 12px;
+  margin-top: 16px;
+}
+.error button {
+  padding: 8px;
+  margin-top: 8px;
+}
+.page footer {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  padding-bottom: 8px;
+}
+@media (max-width: 850px) {
+  .page {
+    padding: 24px;
+  }
+  .layout {
+    gap: 32px;
+  }
+  .card {
+    padding: 28px;
+  }
+}
+@media (max-width: 650px) {
+  .layout {
+    grid-template-columns: 1fr;
+    padding: 48px 0;
+    gap: 32px;
+  }
+  .story h1 {
+    font-size: 42px;
+  }
+  .rule,
+  .story .promise {
+    display: none;
+  }
+  .card {
+    padding: 24px;
+  }
+  .personal {
+    font-size: 10px;
+  }
+}
