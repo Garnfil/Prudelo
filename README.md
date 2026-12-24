@@ -15,9 +15,9 @@ Read these documents in order before implementing:
 
 ## Status
 
-Phases 1–3 are implemented: owner-restricted Google login, PostgreSQL sessions, account setup, manual finance, weekly budgets, versioned proposal review/bulk approval, and obligations with partial payment links in the Calm Ledger app shell. Google sign-in must be configured locally before you can use the authenticated workspace. Real Google exchange and creation of an authenticated PostgreSQL session were verified on November 22, 2026; the owner's browser-refresh confirmation remains pending. Automated regression checks use mocked identity/browser fixtures. Gmail imports and AI remain later phases.
+Phases 1–3 are implemented. Phase 4 adds read-only Gmail consent, selected-label sync, resumable jobs, message deduplication, and deterministic parsers for the supplied MariBank and BPI notification formats. Imports enter Review before affecting the ledger. The live Gmail smoke check remains pending. Google sign-in must be configured locally before use. Real Google exchange and creation of an authenticated PostgreSQL session were verified on November 22, 2026. Browser-refresh confirmation remains pending. AI remains a later phase.
 
-The product decisions in PROJECT.md were agreed with the owner. Architecture choices are the implementation baseline. The owner approved Calm Ledger and authorized Phases 2 and 3 while keeping real Google testing deferred. Transactions, Accounts, Budget, Review, and Obligations are available after setup; the AI composer and Gmail action remain disabled until their features exist.
+The product decisions in PROJECT.md were agreed with the owner. Architecture choices are the implementation baseline. Transactions, Accounts, Budget, Review, Obligations, and Gmail import settings are available after setup. Gmail import requires separate authorization and a selected label. The AI composer remains disabled until its feature exists.
 
 ## Directory structure
 
@@ -126,6 +126,15 @@ The backend needs outbound HTTPS access to Google's token and signing-key endpoi
 
 References: [Google web-server OAuth](https://developers.google.com/identity/protocols/oauth2/web-server), [OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect), and [Express sessions](https://expressjs.com/en/resources/middleware/session/).
 
+## Verify Gmail imports locally
+
+1. Enable the Gmail API in the Google Cloud project and register `http://localhost:3001/api/gmail/callback` on the same OAuth web client. If you set `GOOGLE_GMAIL_REDIRECT_URI`, register that exact URI instead. Run `npm run setup:local` to generate the local token encryption key if needed.
+2. Sign in and open [Gmail import settings](http://localhost:5173/gmail). Use **Connect Gmail** or **Reconnect Gmail** if prompted. Create a dedicated Gmail label and apply it to a small set of eligible bank notifications for the smoke check. Select and save that label in Prudelo.
+3. Run **Sync emails**. Check the outcomes and compare the pending drafts in [Review](http://localhost:5173/review) against the original notifications. Verify that importing alone leaves account balances and budgets unchanged.
+4. Run sync again and confirm that the same emails create no new proposals. Label an eligible, previously received email and verify that the next sync finds it. If the job pauses, use **Resume sync** and check that the same job advances.
+
+Recognized notifications prefill supported PHP amounts and explicit transaction dates. Confirm the ledger account and any unresolved classification in Review. A missing date or a USD-only amount requires manual entry. If two notifications share a bank reference, check both sources before acknowledging the duplicate warning. Messages imported before deterministic parsing keep their existing proposals and review decisions.
+
 ## Database tooling
 
 Set DATABASE_URL in .env before database commands. Apply all checked-in migrations: identity/account/session, ledger/category/budget/audit, and review/obligations. Existing user categories are backfilled; existing opening balances are preserved.
@@ -172,4 +181,4 @@ No live Google or OpenAI API calls were made. Phase 2 proceeds under explicit ow
 - Never fabricate provider email formats, API credentials, live financial data, or completed verification.
 - Keep unresolved imports editable; do not invent missing financial facts.
 - Recheck provider documentation, model availability, pricing, and OAuth requirements before integrating live services.
-- Phases 1–3 are implemented. Deployment, Gmail importing, and AI integration remain future work. Live Google activation is the current acceptance task before Phase 4.
+- Phases 1–4 are implemented. The Phase 4 live Gmail smoke check and Phase 1 browser-refresh confirmation remain pending. Phases 5–7 remain future work.

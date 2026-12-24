@@ -7,7 +7,7 @@ import type { GmailProvider, MailMessage } from '../src/modules/gmail/provider.j
 import { GmailFault, GMAIL_SCOPE } from '../src/modules/gmail/provider.js';
 import type { OAuthAttempt } from '../src/modules/auth/google.js';
 import { encryptToken, decryptToken } from '../src/modules/gmail/crypto.js';
-import { normalizeMessage } from '../src/modules/gmail/normalize.js';
+import { minimize, normalizeMessage } from '../src/modules/gmail/normalize.js';
 import { parseMail } from '../src/modules/gmail/parser.js';
 import {
   connectMailbox,
@@ -50,6 +50,226 @@ test('Gmail encryption binds ciphertext to its owner and normalization never ren
   assert.match(normalized.text, /PHP 123.45/);
   assert.doesNotMatch(normalized.text, /steal|tracker|attachment-secret|private style/);
   assert.equal(parseMail('One-time password', 'OTP 123456').status, 'skipped');
+  const card = parseMail(
+    'Successful Credit Card Transaction',
+    [
+      'Your MariCard Credit transaction was successful:',
+      'Transaction Amount: PHP 123.45',
+      'Transaction Time: 01 Nov 2026 12:34',
+      'Merchant: Cafe',
+      'Reference No: MARI-123456789',
+    ].join('\n'),
+    'MariBank Alerts <alerts@maribank.com.ph>',
+  );
+  assert.equal(card.status, 'staged');
+  assert.equal(card.draft?.type, 'expense');
+  assert.equal(card.draft?.amountCentavos, 12345);
+  assert.equal(card.draft?.accountId, null);
+  assert.match(card.referenceHash ?? '', /^[a-f0-9]{64}$/);
+  assert.equal(
+    minimize('Successful Credit Card Transaction'),
+    'Successful Credit Card Transaction',
+  );
+  const masked = minimize(
+    [
+      'Reference No: MARI-123456789',
+      'Instruction ID',
+      'BPI-987654321',
+      'Transfer To',
+      'Example Person',
+      'Merchant username',
+      'mari_private_user',
+    ].join('\n'),
+  );
+  assert.doesNotMatch(masked, /MARI-123456789|BPI-987654321|Example Person|mari_private_user/);
+  assert.equal(
+    parseMail(
+      'Successful Credit Card Transaction',
+      [
+        'Your MariCard Credit transaction was successful:',
+        'Transaction Amount: USD 12.34',
+        'Transaction Time: 01 Nov 2026 12:34',
+        'Merchant: Cafe',
+      ].join('\n'),
+      'alerts@maribank.com.ph',
+    ).reason,
+    'unsupported_currency',
+  );
+  assert.equal(
+    parseMail(
+      'Successful Credit Card Transaction',
+      [
+        'Your MariCard Credit transaction was successful:',
+        'Transaction Amount: PHP 12,34',
+        'Transaction Time: 31 Feb 2026 12:34',
+        'Merchant: Cafe',
+      ].join('\n'),
+      'alerts@maribank.com.ph',
+    ).reason,
+    'malformed_fields',
+  );
+  const shopee = parseMail(
+    'Successful Shopee Payment',
+    [
+      'Your payment was successfully completed.',
+      'Transaction Time: 01 Nov 2026 12:34',
+      'Paid to: Shopee',
+      'Amount: PHP 250.00',
+      'Payment fee: PHP 0.00',
+      'Reference No: SHP-2345',
+    ].join('\n'),
+    'alerts@maribank.com.ph',
+  );
+  assert.equal(shopee.draft?.type, 'expense');
+  assert.equal(shopee.draft?.feeCentavos, 0);
+  const referencePriority = parseMail(
+    'Successful Shopee Payment',
+    [
+      'Your payment was successfully completed.',
+      'Transaction Time: 01 Nov 2026 12:34',
+      'Paid to: Shopee',
+      'Amount: PHP 250.00',
+      'Confirmation Number: LOW-PRIORITY',
+      'Reference Number: HIGH-PRIORITY',
+      'Reference No: LATER-PRIORITY',
+      'Transaction Ref No.: TOP-PRIORITY',
+    ].join('\n'),
+    'alerts@maribank.com.ph',
+  );
+  assert.equal(
+    referencePriority.referenceHash,
+    parseMail(
+      'Successful Shopee Payment',
+      [
+        'Your payment was successfully completed.',
+        'Transaction Time: 01 Nov 2026 12:34',
+        'Paid to: Shopee',
+        'Amount: PHP 250.00',
+        'Transaction Ref No.: TOP-PRIORITY',
+      ].join('\n'),
+      'alerts@maribank.com.ph',
+    ).referenceHash,
+  );
+  const refund = parseMail(
+    'Successful Refund',
+    [
+      'Your refund of ₱ 80.00 was successful. Transaction amount has been returned back to your account on 01 Nov 2026 12:34.',
+      'Refund Details:',
+      'From: ShopeePay - buyer',
+      'To: Owner',
+      'Amount: ₱ 80.00,',
+      'Reference No: REF-2345',
+    ].join('\n'),
+    'alerts@maribank.com.ph',
+  );
+  assert.equal(refund.draft?.type, 'refund');
+  assert.equal(refund.draft?.amountCentavos, 8000);
+  const walletTransfer = parseMail(
+    'Successful Transaction via ShopeePay',
+    [
+      'You have successfully completed a MariBank Transaction via ShopeePay.',
+      'Transaction Time: 01 Nov 2026 12:34',
+      'Transfer from: MariBank - Account ending in 1234',
+      'Merchant name: ShopeePay',
+      'Merchant username',
+      'buyer@example.test',
+      'Transfer amount: ₱ 120.00',
+      'Transfer fee: ₱ 5.00',
+      'Reference No: SHP-REF-1',
+    ].join('\n'),
+    'alerts@maribank.com.ph',
+  );
+  assert.equal(walletTransfer.draft?.type, null);
+  assert.equal(walletTransfer.draft?.amountCentavos, 12000);
+  assert.equal(walletTransfer.draft?.feeCentavos, 500);
+  assert.equal(walletTransfer.useDefaultAccount, false);
+  const transfer = parseMail(
+    'Interbank Funds Transfer Confirmation',
+    [
+      'Interbank Funds Transfer Transaction Details',
+      'Confirmation Number',
+      'BPI-12345',
+      'Transaction Date and Time',
+      'Sunday, Nov 01 2026; 12:34:00 PM (GMT +8)',
+      'Transfer Amount',
+      'PHP 1,234.56',
+      'Service Fee',
+      'PHP 10.00',
+    ].join('\n'),
+    'BPI <onlinebanking@bpi.com.ph>',
+  );
+  assert.equal(transfer.status, 'staged');
+  assert.equal(transfer.draft?.type, null);
+  assert.equal(transfer.draft?.amountCentavos, 123456);
+  assert.equal(transfer.draft?.feeCentavos, 1000);
+  assert.equal(
+    parseMail(
+      'Pay NETBANKBILLEASE via QR',
+      [
+        'Pay via QR Details',
+        'Confirmation Number',
+        'QR-1234',
+        'Date and Time',
+        'Sunday, Nov 01 2026; 12:34:00 PM (GMT +8)',
+        'Pay From',
+        'Main account',
+        'Pay To',
+        'NETBANKBILLEASE',
+        'Amount',
+        'PHP 250.00',
+        'Transaction Ref No.',
+        'QR-REF-1',
+      ].join('\n'),
+      'onlinebanking@bpi.com.ph',
+    ).draft?.type,
+    null,
+  );
+  assert.equal(
+    parseMail(
+      'Load Prepaid Phone Confirmation',
+      [
+        'Load Prepaid Phone Details',
+        'Confirmation Number',
+        'LOAD-123',
+        'Transaction Date and Time',
+        'Sunday, Nov 01 2026; 12:34:00 PM (GMT +8)',
+        'Load From',
+        'Main account',
+        'Mobile Number',
+        '09123456789',
+        'Amount',
+        'PHP 50.00',
+      ].join('\n'),
+      'onlinebanking@bpi.com.ph',
+    ).draft?.type,
+    'expense',
+  );
+  const cashIn = parseMail(
+    'MariBank Philippines Cash-in Confirmation',
+    [
+      'Cash-in Transaction Details',
+      'Confirmation Number',
+      'CASH-1234',
+      'Transaction Date and Time',
+      'Sunday, Nov 01 2026; 12:34:00 PM (GMT +8)',
+      'Source Account Number',
+      '1234567890',
+      'Transaction Amount',
+      'P 900.00',
+      'Service Fee',
+      'P 10.00',
+      'Instruction ID',
+      'INST-1234',
+    ].join('\n'),
+    'onlinebanking@bpi.com.ph',
+  );
+  assert.equal(cashIn.draft?.type, null);
+  assert.equal(cashIn.draft?.amountCentavos, 90000);
+  assert.equal(cashIn.draft?.feeCentavos, 1000);
+  assert.equal(
+    parseMail('Successful Debit Card Transaction', '', 'other@bpi.com.ph').draft?.type,
+    null,
+  );
   assert.equal(
     parseMail('Transaction receipt', 'Payment notice. Never share your OTP.').status,
     'manual_review',
@@ -65,21 +285,77 @@ test('durable Gmail jobs stage only reviewed proposals and preserve deduplicatio
     identitySubject = 'fixture-owner',
     fault: GmailFault | undefined,
     labelExists = true;
-  let pages: string[][] = [['unknown', 'otp', 'old', 'deleted'], ['html']],
+  let pages: string[][] = [
+      ['known', 'known-duplicate', 'event-old', 'unknown', 'otp', 'old', 'deleted'],
+      ['html'],
+    ],
     getCount = 0,
     listCalls = 0;
   const bodies = new Map<string, MailMessage>();
-  function message(subject: string, text: string, date = '2026-11-01T12:00:00Z'): MailMessage {
+  function message(
+    subject: string,
+    text: string,
+    date = '2026-11-01T12:00:00Z',
+    from = '',
+  ): MailMessage {
     return {
       internalDate: String(Date.parse(date)),
       labelIds: ['Label_Prudelo'],
       payload: {
         mimeType: 'text/plain',
-        headers: [{ name: 'Subject', value: subject }],
+        headers: [
+          { name: 'Subject', value: subject },
+          ...(from ? [{ name: 'From', value: from }] : []),
+        ],
         body: { data: Buffer.from(text).toString('base64url') },
       },
     };
   }
+  bodies.set(
+    'known',
+    message(
+      'Successful Credit Card Transaction',
+      [
+        'Your MariCard Credit transaction was successful:',
+        'Transaction Amount: PHP 123.45',
+        'Transaction Time: 01 Nov 2026 12:34',
+        'Merchant: Cafe',
+        'Reference No: MARI-123456789',
+      ].join(String.fromCharCode(10)),
+      '2026-11-01T12:00:00Z',
+      'MariBank Alerts <alerts@maribank.com.ph>',
+    ),
+  );
+  bodies.set(
+    'known-duplicate',
+    message(
+      'Successful Credit Card Transaction',
+      [
+        'Your MariCard Credit transaction was successful:',
+        'Transaction Amount: PHP 123.45',
+        'Transaction Time: 01 Nov 2026 12:34',
+        'Merchant: Cafe',
+        'Reference No: MARI-123456789',
+      ].join('\n'),
+      '2026-11-01T12:00:00Z',
+      'MariBank Alerts <alerts@maribank.com.ph>',
+    ),
+  );
+  bodies.set(
+    'event-old',
+    message(
+      'Successful Debit Card Transaction',
+      [
+        'Your MariCard Debit transaction was successful:',
+        'Transaction Amount: PHP 55.00',
+        'Transaction Time: 31 Dec 2025 12:34',
+        'Merchant: Cafe',
+        'Reference No: OLD-123456789',
+      ].join('\n'),
+      '2026-11-01T12:00:00Z',
+      'MariBank Alerts <alerts@maribank.com.ph>',
+    ),
+  );
   bodies.set(
     'unknown',
     message(
@@ -221,12 +497,17 @@ test('durable Gmail jobs stage only reviewed proposals and preserve deduplicatio
         await drain();
         const completed = await json(await request(`/sync-jobs/${job.id}`));
         assert.equal(completed.status, 'completed');
-        assert.equal(completed.scanned, 5);
-        assert.equal(completed.staged, 2);
-        assert.equal(completed.skipped, 3);
+        assert.equal(completed.scanned, 8);
+        assert.equal(completed.staged, 4);
+        assert.equal(completed.skipped, 4);
         assert.equal(listCalls, 2);
         const imports = await json(await request('/gmail/imports'));
-        assert.equal(imports.total, 5);
+        assert.equal(imports.total, 8);
+        const eventBeforeStart = imports.items.find(
+          (row: { gmailMessageId: string }) => row.gmailMessageId === 'event-old',
+        );
+        assert.equal(eventBeforeStart.reason, 'event_before_start');
+        assert.equal(eventBeforeStart.proposalId, null);
         const security = imports.items.find(
           (row: { reason: string }) => row.reason === 'sensitive_security_message',
         );
@@ -236,10 +517,65 @@ test('durable Gmail jobs stage only reviewed proposals and preserve deduplicatio
         );
         assert.doesNotMatch(imported.excerpt, /123456789012|REF1234567890|tracking.invalid/);
         const pending = await json(await request('/proposals'));
-        assert.equal(pending.total, 2);
-        assert.equal(pending.items[0].action.draft.amountCentavos, null);
-        assert.ok(pending.items[0].issues.length);
+        assert.equal(pending.total, 4);
+        const knownImport = imports.items.find(
+          (row: { gmailMessageId: string }) => row.gmailMessageId === 'known',
+        );
+        const duplicateImport = imports.items.find(
+          (row: { gmailMessageId: string }) => row.gmailMessageId === 'known-duplicate',
+        );
+        assert.ok(knownImport?.proposalId, 'Known MariBank email should stage a proposal.');
+        assert.ok(duplicateImport?.proposalId, 'Matching MariBank email should stage a proposal.');
+        const known = pending.items.find(
+          (item: { id: string }) => item.id === knownImport.proposalId,
+        );
+        assert.ok(known, 'Known proposal should appear in Review by its source proposal ID.');
+        assert.equal(known.action.draft.type, 'expense');
+        assert.equal(known.action.draft.amountCentavos, 12345);
+        assert.equal(known.action.draft.accountId, null);
+        const duplicate = pending.items.find(
+          (item: { id: string }) => item.id === duplicateImport.proposalId,
+        );
+        assert.ok(duplicate, 'Duplicate-reference proposal should appear in Review.');
+        assert.ok(
+          duplicate.warnings.some((warning: string) => warning.includes('same bank reference')),
+          'Matching references should produce a Review warning.',
+        );
         assert.equal((await database.db.select().from(transactions)).length, 0);
+        const action = {
+          ...duplicate.action,
+          draft: { ...duplicate.action.draft, accountId: owned[0]!.id },
+        };
+        const edited = await json(
+          await request(
+            `/proposals/${duplicate.id}`,
+            { expectedVersion: duplicate.version, action },
+            'PATCH',
+          ),
+        );
+        const approval = {
+          expectedVersion: edited.version,
+          clientRequestId: randomUUID(),
+          acknowledgeWarnings: false,
+        };
+        assert.equal((await request(`/proposals/${duplicate.id}/approve`, approval)).status, 409);
+        assert.equal(
+          (
+            await request(`/proposals/${duplicate.id}/approve`, {
+              ...approval,
+              acknowledgeWarnings: true,
+            })
+          ).status,
+          200,
+          'Acknowledging the matching-reference warning should allow approval.',
+        );
+        assert.equal(
+          pending.items.find((item: { sourceLabel: string }) => item.sourceLabel === 'Receipt')
+            ?.action.draft.amountCentavos,
+          null,
+        );
+        assert.ok(pending.items[0].issues.length);
+        assert.equal((await database.db.select().from(transactions)).length, 1);
         await json(
           await request(`/proposals/${imported.proposalId}/reject`, { expectedVersion: 1 }),
         );
@@ -247,7 +583,7 @@ test('durable Gmail jobs stage only reviewed proposals and preserve deduplicatio
         await startSync(runtime, owner.id, randomUUID());
         await drain();
         assert.equal(getCount, fetched);
-        assert.equal((await database.db.select().from(proposals)).length, 2);
+        assert.equal((await database.db.select().from(proposals)).length, 4);
         const [rejected] = await database.db
           .select()
           .from(proposals)
@@ -302,30 +638,67 @@ test('durable Gmail jobs stage only reviewed proposals and preserve deduplicatio
         assert.equal((await json(await request(`/sync-jobs/${job.id}`))).status, 'completed');
       },
     );
-    await t.test('import checkpoint rollback cannot leave an orphan proposal; a bounded batch resumes',async()=>{
-      pages=[['atomic']];bodies.set('atomic',message('Atomic receipt','Unrecognized notice'));
-      const job=await startSync(runtime,owner.id,randomUUID());await processSyncStep(runtime);
-      const baseline=(await database.db.select().from(proposals)).length;
-      await database.pool.query("CREATE FUNCTION reject_import_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture'; END $$");
-      await database.pool.query('CREATE TRIGGER reject_import BEFORE INSERT ON import_messages FOR EACH ROW EXECUTE FUNCTION reject_import_fixture()');
-      await processSyncStep(runtime);
-      assert.equal((await database.db.select().from(proposals)).length,baseline);
-      assert.ok(!(await json(await request('/gmail/imports'))).items.some((item:{gmailMessageId:string})=>item.gmailMessageId==='atomic'));
-      await database.pool.query('DROP TRIGGER reject_import ON import_messages');await database.pool.query('DROP FUNCTION reject_import_fixture()');
-      await database.db.update(syncJobs).set({nextAttemptAt:new Date(0),runScanned:499}).where(eq(syncJobs.id,job.id));
-      await processSyncStep(runtime);assert.equal((await json(await request(`/sync-jobs/${job.id}`))).status,'paused');
-      assert.equal((await database.db.select().from(proposals)).length,baseline+1);
-      await resumeSync(runtime,owner.id,job.id);await drain();assert.equal((await json(await request(`/sync-jobs/${job.id}`))).status,'completed');
-    });
-    await t.test('revoked access requires reconnect and preserves the connection identity for deduplication',async()=>{
-      pages=[['revoked']];bodies.set('revoked',message('Revoked access receipt','Unrecognized notice'));
-      const [before]=await database.db.select().from(gmailConnections).where(eq(gmailConnections.userId,owner.id));
-      const job=await startSync(runtime,owner.id,randomUUID());await processSyncStep(runtime);fault=new GmailFault('reconnect');await processSyncStep(runtime);
-      assert.equal((await json(await request('/gmail/status'))).status,'reconnect_required');fault=undefined;
-      await connectMailbox(runtime,owner.id,'fixture-refresh-only');
-      const [after]=await database.db.select().from(gmailConnections).where(eq(gmailConnections.userId,owner.id));assert.equal(after!.id,before!.id);
-      await startSync(runtime,owner.id,randomUUID());await drain();assert.equal((await json(await request(`/sync-jobs/${job.id}`))).status,'failed');
-    });
+    await t.test(
+      'import checkpoint rollback cannot leave an orphan proposal; a bounded batch resumes',
+      async () => {
+        pages = [['atomic']];
+        bodies.set('atomic', message('Atomic receipt', 'Unrecognized notice'));
+        const job = await startSync(runtime, owner.id, randomUUID());
+        await processSyncStep(runtime);
+        const baseline = (await database.db.select().from(proposals)).length;
+        await database.pool.query(
+          "CREATE FUNCTION reject_import_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture'; END $$",
+        );
+        await database.pool.query(
+          'CREATE TRIGGER reject_import BEFORE INSERT ON import_messages FOR EACH ROW EXECUTE FUNCTION reject_import_fixture()',
+        );
+        await processSyncStep(runtime);
+        assert.equal((await database.db.select().from(proposals)).length, baseline);
+        assert.ok(
+          !(await json(await request('/gmail/imports'))).items.some(
+            (item: { gmailMessageId: string }) => item.gmailMessageId === 'atomic',
+          ),
+        );
+        await database.pool.query('DROP TRIGGER reject_import ON import_messages');
+        await database.pool.query('DROP FUNCTION reject_import_fixture()');
+        await database.db
+          .update(syncJobs)
+          .set({ nextAttemptAt: new Date(0), runScanned: 499 })
+          .where(eq(syncJobs.id, job.id));
+        await processSyncStep(runtime);
+        assert.equal((await json(await request(`/sync-jobs/${job.id}`))).status, 'paused');
+        assert.equal((await database.db.select().from(proposals)).length, baseline + 1);
+        await resumeSync(runtime, owner.id, job.id);
+        await drain();
+        assert.equal((await json(await request(`/sync-jobs/${job.id}`))).status, 'completed');
+      },
+    );
+    await t.test(
+      'revoked access requires reconnect and preserves the connection identity for deduplication',
+      async () => {
+        pages = [['revoked']];
+        bodies.set('revoked', message('Revoked access receipt', 'Unrecognized notice'));
+        const [before] = await database.db
+          .select()
+          .from(gmailConnections)
+          .where(eq(gmailConnections.userId, owner.id));
+        const job = await startSync(runtime, owner.id, randomUUID());
+        await processSyncStep(runtime);
+        fault = new GmailFault('reconnect');
+        await processSyncStep(runtime);
+        assert.equal((await json(await request('/gmail/status'))).status, 'reconnect_required');
+        fault = undefined;
+        await connectMailbox(runtime, owner.id, 'fixture-refresh-only');
+        const [after] = await database.db
+          .select()
+          .from(gmailConnections)
+          .where(eq(gmailConnections.userId, owner.id));
+        assert.equal(after!.id, before!.id);
+        await startSync(runtime, owner.id, randomUUID());
+        await drain();
+        assert.equal((await json(await request(`/sync-jobs/${job.id}`))).status, 'failed');
+      },
+    );
     await t.test(
       'deleted labels never widen the mailbox scan and disconnect cancels work while preserving reviews',
       async () => {

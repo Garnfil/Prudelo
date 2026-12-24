@@ -1,4 +1,5 @@
-import { and, eq, or, desc, isNull, sql } from 'drizzle-orm';
+import { and, eq, ne, or, desc, isNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import {
   proposalActionSchema,
   proposalSchema,
@@ -13,6 +14,7 @@ import {
   transactions,
   accounts,
   categories,
+  importMessages,
   obligations,
   obligationPayments,
 } from '../../db/schema.js';
@@ -105,10 +107,35 @@ const labels: Record<string, string> = {
   amountDueCentavos: 'Amount due',
   dueDate: 'Due date',
 };
-export async function inspectProposal(tx: Tx, userId: string, action: ProposalAction) {
+export async function inspectProposal(
+  tx: Tx,
+  userId: string,
+  action: ProposalAction,
+  emailProposalId?: string,
+) {
   const issues: string[] = [],
     warnings: string[] = [];
   let before: unknown = null;
+  if (emailProposalId) {
+    const other = alias(importMessages, 'other_import');
+    const [match] = await tx
+      .select({ id: other.id })
+      .from(importMessages)
+      .innerJoin(
+        other,
+        and(
+          eq(other.userId, importMessages.userId),
+          eq(other.referenceHash, importMessages.referenceHash),
+          ne(other.proposalId, emailProposalId),
+        ),
+      )
+      .where(and(eq(importMessages.userId, userId), eq(importMessages.proposalId, emailProposalId)))
+      .limit(1);
+    if (match)
+      warnings.push(
+        'Another Gmail notification has the same bank reference. Check both sources before approving.',
+      );
+  }
   try {
     if (action.kind === 'transaction.correct') {
       const row = await ownedTransaction(tx, userId, action.transactionId);
@@ -248,7 +275,7 @@ async function dto(tx: Tx, userId: string, row: ProposalRow) {
   const action = proposalActionSchema.parse(row.action);
   const inspection =
     row.status === 'pending'
-      ? await inspectProposal(tx, userId, action)
+      ? await inspectProposal(tx, userId, action, row.origin === 'email' ? row.id : undefined)
       : { issues: [], warnings: [], before: null };
   return proposalSchema.parse({
     ...row,
@@ -361,7 +388,12 @@ export async function approveProposal(
         'The proposal changed. Refresh and review its latest version.',
       );
     const action = proposalActionSchema.parse(before.action),
-      inspection = await inspectProposal(tx, userId, action);
+      inspection = await inspectProposal(
+        tx,
+        userId,
+        action,
+        before.origin === 'email' ? before.id : undefined,
+      );
     if (inspection.issues.length)
       throw new AppError(422, 'PROPOSAL_INVALID', inspection.issues[0]!);
     if (inspection.warnings.length && !input.acknowledgeWarnings)

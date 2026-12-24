@@ -7,6 +7,10 @@ import { request } from '../../lib/review-api';
 import styles from '../transactions/finance.module.css';
 
 const reasons: Record<string, string> = {
+  parsed_provider_template: 'Recognized bank notification. Confirm the details in Review.',
+  unclassified_provider_activity: 'Confirm the transaction type and accounts in Review.',
+  malformed_fields: 'Some transaction details need confirmation in Review.',
+  unsupported_currency: 'A PHP transaction amount is needed in Review.',
   unsupported_format: 'Format not supported yet — enter details in Review.',
   unsupported_mime: 'Email content could not be fully decoded — check the original.',
   before_start: 'Received before your record start date.',
@@ -249,9 +253,9 @@ export function GmailPage({ me }: { me: MeResponse }) {
                 </select>
               </label>
               <p className={styles.muted}>
-                Leave this empty if the label includes several accounts. Records start on{' '}
-                {me.user!.importStartDate} in {me.user!.timezone}. Email receipt dates are never
-                assumed to be transaction dates.
+                This default applies to emails with unrecognized formats. Choose the account for
+                recognized notifications in Review. Records start on {me.user!.importStartDate} in{' '}
+                {me.user!.timezone}. Use the transaction date from the original notice.
               </p>
               <button className={styles.secondary} disabled={busy || !labels.data}>
                 Save import settings

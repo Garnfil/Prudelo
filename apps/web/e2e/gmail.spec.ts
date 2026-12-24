@@ -95,8 +95,8 @@ test('Gmail label settings, manual sync, review outcomes, resume, and disconnect
         id: jobId,
         status: 'paused',
         scanned: 500,
-        staged: 1,
-        skipped: 499,
+        staged: 2,
+        skipped: 498,
         failed: 0,
         errorCode: 'BATCH_LIMIT',
         createdAt: '2026-11-22T03:00:00Z',
@@ -111,6 +111,16 @@ test('Gmail label settings, manual sync, review outcomes, resume, and disconnect
           excerpt: 'Unrecognized receipt <img src="https://tracker.invalid">',
           proposalId: randomUUID(),
           parserVersion: 'manual-v1',
+        },
+        {
+          id: randomUUID(),
+          gmailMessageId: 'fixture-bpi-message',
+          status: 'staged',
+          reason: 'parsed_provider_template',
+          subject: 'Load Prepaid Phone Confirmation',
+          excerpt: 'Amount\nPHP 50.00',
+          proposalId: randomUUID(),
+          parserVersion: 'deterministic-v1',
         },
       ];
       return route.fulfill({ status: 202, json: state.job });
@@ -142,6 +152,9 @@ test('Gmail label settings, manual sync, review outcomes, resume, and disconnect
   await page.getByRole('button', { name: 'Sync emails', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Import history' })).toContainText(
     'Receipt to review',
+  );
+  await expect(page.getByRole('region', { name: 'Import history' })).toContainText(
+    'Recognized bank notification. Confirm the details in Review.',
   );
   await expect(page.getByRole('region', { name: 'Manual email sync' })).toContainText(
     '500 messages checked',

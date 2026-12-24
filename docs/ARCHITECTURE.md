@@ -1,6 +1,6 @@
 # Prudelo: architecture
 
-This is the implementation baseline for the agreed scope in [PROJECT.md](PROJECT.md). Phases 1–3 are implemented; imports and AI capabilities below remain planned. Real Google acceptance is deferred at the owner's request. See [manual finance](MANUAL_FINANCE.md) and [review/obligations](REVIEW_AND_OBLIGATIONS.md) for concrete posting/API conventions and the root README for verification limits.
+This is the implementation baseline for the agreed scope in [PROJECT.md](PROJECT.md). Phases 1–4 are implemented, including deterministic parsing for the supplied MariBank and BPI notifications. The Phase 4 live Gmail smoke check remains pending. AI capabilities remain planned. See [manual finance](MANUAL_FINANCE.md), [review/obligations](REVIEW_AND_OBLIGATIONS.md), and [the implementation plan](IMPLEMENTATION.md) for status and verification limits.
 
 ## System shape
 

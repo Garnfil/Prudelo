@@ -6,8 +6,20 @@ export function minimize(text: string) {
     .replace(/\b(?:\+?63|0)9\d{9}\b/g, '[phone masked]')
     .replace(/\b\d{8,}\b/g, '[identifier masked]')
     .replace(
-      /((?:account|card|reference|ref|confirmation|transaction)\s*(?:number|no\.?|id|#)?\s*[:#]?\s*)[A-Z0-9*-]{6,}/gi,
+      /((?:account(?: number)?|card(?: number| ending(?: in)?)|reference(?: number| no\.?| id)?|ref(?:erence)?(?: no\.?| number)?|confirmation(?: number)?|transaction(?: ref(?: no\.?)?| number| id)|instruction id)\s*:?\s*\n\s*)[A-Z0-9*-]{3,}/gi,
       '$1[identifier masked]',
+    )
+    .replace(
+      /((?:transfer from|transfer to|pay from|pay to|load from|merchant username)\s*:?\s*\n\s*)[^\n]+/gi,
+      '$1[detail masked]',
+    )
+    .replace(
+      /((?:account(?: number)?|card(?: number| ending(?: in)?)|reference(?: number| no\.?| id)?|ref(?:erence)?(?: no\.?| number)?|confirmation(?: number)?|transaction(?: ref(?: no\.?)?| number| id)|instruction id)\s*[:#]\s*)[A-Z0-9*-]{3,}/gi,
+      '$1[identifier masked]',
+    )
+    .replace(
+      /((?:transfer from|transfer to|pay from|pay to|load from|merchant username)\s*:\s*)[^\n]+/gi,
+      '$1[detail masked]',
     )
     .split('')
     .filter(
@@ -71,8 +83,8 @@ export function normalizeMessage(message: MailMessage) {
           unsupported = true;
           return;
         }
-        const text = Buffer.from(data, 'base64url').toString('utf8');
-        (type === 'text/plain' ? plain : html).push(text);
+        const value = Buffer.from(data, 'base64url').toString('utf8');
+        (type === 'text/plain' ? plain : html).push(value);
       } else if (part.body?.attachmentId) unsupported = true;
     }
     for (const child of (part.parts ?? []).slice(0, 100)) walk(child, depth + 1);
@@ -85,7 +97,7 @@ export function normalizeMessage(message: MailMessage) {
           entities(
             t
               .replace(/<(script|style|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
-              .replace(/<(?:br|\/p|\/div|\/tr)\b[^>]*>/gi, '\n')
+              .replace(/<(?:br|\/p|\/div|\/tr|\/td|\/th)\b[^>]*>/gi, '\n')
               .replace(/<[^>]*>/g, ' '),
           ),
         )

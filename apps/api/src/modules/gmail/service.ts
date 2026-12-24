@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { and, eq, sql, desc, inArray } from 'drizzle-orm';
 import { localDate } from '@prudelo/contracts';
 import type { Database } from '../../db/client.js';
@@ -420,7 +420,13 @@ export async function processSyncStep(runtime: GmailRuntime) {
     }
     const message = await box.get(messageId);
     const normalized = normalizeMessage(message),
-      parsed = parseMail(normalized.subject, normalized.text);
+      parsed = parseMail(
+        normalized.subject,
+        normalized.text,
+        normalized.from,
+        normalized.unsupported,
+      );
+    const sensitive = parsed.reason === 'sensitive_security_message';
     const receipt = Number(message.internalDate);
     if (message.labelIds && !message.labelIds.includes(row.labelId!)) {
       parsed.status = 'skipped';
@@ -445,7 +451,6 @@ export async function processSyncStep(runtime: GmailRuntime) {
     }
     await checkpoint(runtime, job, async (tx, current) => {
       let proposalId: string | null = null;
-      const sensitive = parsed.reason === 'sensitive_security_message';
       const excerpt =
         sensitive || parsed.status === 'skipped' ? '' : minimize(normalized.text).slice(0, 2000);
       const subject = sensitive
@@ -453,7 +458,12 @@ export async function processSyncStep(runtime: GmailRuntime) {
         : minimize(normalized.subject).slice(0, 200);
       if (parsed.draft) {
         // A label may contain multiple providers. Account selection is explicit, never inferred from a name.
-        const draft = { ...parsed.draft, accountId: parsed.draft.accountId ?? current.accountId };
+        const draft = {
+          ...parsed.draft,
+          accountId: parsed.useDefaultAccount
+            ? (parsed.draft.accountId ?? current.accountId)
+            : parsed.draft.accountId,
+        };
         const proposal = await stageProposalInTx(tx, job.userId, {
           clientRequestId: randomUUID(),
           origin: 'email',
@@ -474,7 +484,11 @@ export async function processSyncStep(runtime: GmailRuntime) {
         excerpt,
         parserVersion: PARSER_VERSION,
         proposalId,
-        referenceHash: parsed.referenceHash ?? null,
+        referenceHash: parsed.referenceHash
+          ? createHmac('sha256', runtime.key)
+              .update(`${job.userId}:${parsed.referenceHash}`)
+              .digest('hex')
+          : null,
       });
       return nextMessage(job, parsed.draft ? 'staged' : 'skipped');
     });

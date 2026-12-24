@@ -12,10 +12,11 @@ The owner authorized directory structure and dependency scaffolding on November 
 - Verified against real PostgreSQL reconciliation fixtures and browser UI fixtures, including transfers, credit settlement, loan proceeds/principal/fees, refunds, date/week boundaries, stale/duplicate requests, tenant ownership, and rollback on unsupported balances. See [manual finance rules](MANUAL_FINANCE.md).
 - Phase 3 implemented under explicit owner authorization: shared typed proposals, source deduplication, detail editing, reject/reopen, versioned/idempotent approval, per-item bulk results, audited changes, basic obligations, partial payment allocation, and due/overdue/remaining summaries. Review and Obligations extend the approved Calm Ledger tokens and navigation.
 - Verified with real PostgreSQL and browser fixtures, including approval retries, stale proposals/targets, ownership, partial/global allocations, and complete rollback of a newly posted payment when allocation fails. See [review and obligation rules](REVIEW_AND_OBLIGATIONS.md).
-- Not implemented: Gmail imports or AI calls. No real Google or OpenAI calls were made for Phase 3.
-- Next engineering phase: Phase 4 deterministic Gmail import. Real Google acceptance remains tracked separately and was explicitly allowed to stay deferred during Phases 2 and 3.
+- Phase 4 Gmail import foundation implemented: separate read-only Gmail OAuth, encrypted refresh-token storage, user-created label selection, start-date filtering, durable paginated sync jobs, bounded retries and lease recovery, message-ID deduplication, sanitized source provenance, unsupported-format review proposals, and duplicate/transfer warnings in Review.
+- Phase 4 deterministic parsing uses the owner's sanitized MariBank and BPI templates. Imported drafts retain unresolved details for Review, including missing transaction dates, USD-only amounts, and classifications that depend on account ownership or transaction purpose.
+- Phase 4 acceptance still requires an owner-authorized live check of Gmail consent, sync, resume, and review with the configured Google project. Phase 5 AI work remains out of scope.
 - See the root README for commands, Google configuration, and test prerequisites. Remaining empty modules are planned boundaries.
-- Current owner request before Phase 4: activate and verify real Google sign-in. The implementation uses server-side code exchange with PKCE/state/nonce checks, owner restriction, session rotation, and chat redirect; expired/reused callbacks return to a readable login state. Live acceptance requires the owner's interactive Google login and a persistent authenticated session; it is not inferred from mocked tests.
+- The Phase 1 live Google sign-in acceptance check is tracked separately. The implementation uses server-side code exchange with PKCE/state/nonce checks, owner restriction, session rotation, and chat redirect; expired/reused callbacks return to a readable login state. Live acceptance requires the owner's interactive Google login and a persistent authenticated session; it is not inferred from mocked tests.
 - November 22 live check: token exchange initially failed because the Codex-launched backend lacked outbound network access. The same token-endpoint probe reached Google outside the restricted runtime. Restarting npm run dev with network access allowed the owner's real callback to complete and created an authenticated PostgreSQL session. Temporary diagnostics were removed. Browser-refresh confirmation remains pending; runtime network access cannot be established by the mocked exchange regression suite.
 
 ## Phase 0: interface planning
@@ -67,8 +68,10 @@ Deliverables:
 
 - Gmail connection, label selection, start-date filtering, reconnect/disconnect.
 - Durable manual sync jobs, message pagination, ID deduplication, progress, bounded retries, and restart recovery.
-- Sanitized message normalization and one provider parser based on real examples.
+- Sanitized message normalization and provider parsers based on real examples. The supplied MariBank and BPI examples are implemented.
 - Source provenance and possible duplicate/transfer matching in review.
+
+PostgreSQL integration tests use a mocked Gmail provider to verify resumable sync, repeat-sync deduplication, rejected items, newly labeled mail, pre-start events, and the same-reference warning at approval. Browser fixtures cover label selection, sync status, resume, and import history.
 
 Complete when repeated sync creates no duplicate proposals, rejected imports stay rejected, interrupted work resumes, and newly labeled old messages are found. Verify malformed/irrelevant emails and pre-opening events. Unsupported formats are flagged without fabricated records.
 
