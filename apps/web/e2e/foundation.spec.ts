@@ -10,7 +10,7 @@ const anonymous: MeResponse = {
   googleLoginAvailable: false,
 };
 
-test('unconfigured login and owner-error states are readable at mobile widths', async ({
+test('unconfigured login offers local setup instead of callback errors', async ({
   page,
 }, testInfo) => {
   await page.route('**/api/me', (route) => route.fulfill({ json: anonymous }));
@@ -22,8 +22,12 @@ test('unconfigured login and owner-error states are readable at mobile widths', 
   );
   await page.goto('/chat');
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('button', { name: 'Google sign-in unavailable' })).toBeDisabled();
-  await expect(page.getByText('Gmail access is separate', { exact: false })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('one-time setup');
+  await page.goto('/login?error=owner_not_allowed');
+  await page.getByText('How to set up Google sign-in').click();
+  await expect(page.getByText('http://localhost:3001/api/auth/google/callback')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Continue with Google' })).toHaveCount(0);
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     expect(
@@ -31,10 +35,67 @@ test('unconfigured login and owner-error states are readable at mobile widths', 
     ).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`login-${width}.png`), fullPage: true });
   }
-  await page.goto('/login?error=owner_not_allowed');
-  await expect(page.getByRole('alert')).toContainText('restricted to its configured owner');
-  await page.goto('/login?error=sign_in_expired');
-  await expect(page.getByRole('alert')).toContainText('expired or was already used');
+});
+
+test('login keeps Google sign-in and Gmail guidance visible on short screens', async ({ page }) => {
+  await page.route('**/api/me', (route) =>
+    route.fulfill({ json: { ...anonymous, googleLoginAvailable: true } }),
+  );
+  await page.goto('/login');
+  const link = page.getByRole('link', { name: 'Continue with Google', exact: true });
+  await expect(link).toHaveAttribute('href', '/api/auth/google');
+  await expect(page.getByText('Use the workspace owner’s Google account.')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 651]) {
+    await page.setViewportSize({ width, height: 568 });
+    await expect(link).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(/access to Gmail/)).toBeInViewport({ ratio: 1 });
+    expect(
+      await link.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getClientRects().length;
+      }),
+    ).toBe(1);
+  }
+});
+
+test('login displays only known callback errors when Google is available', async ({ page }) => {
+  await page.route('**/api/me', (route) =>
+    route.fulfill({ json: { ...anonymous, googleLoginAvailable: true } }),
+  );
+  for (const [error, message] of Object.entries({
+    owner_not_allowed: 'Choose the workspace owner',
+    sign_in_expired: 'expired or was already used',
+    access_denied: 'Sign-in was cancelled',
+    login_failed: 'Couldn’t complete Google sign-in',
+  })) {
+    await page.goto('/login?error=' + error);
+    await expect(page.getByRole('alert')).toContainText(message);
+  }
+  for (const error of ['__proto__', 'constructor', 'unknown']) {
+    await page.goto('/login?error=' + error);
+    await expect(page.getByRole('link', { name: 'Continue with Google' })).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  }
+});
+
+test('login offers one reachable retry when the workspace cannot be reached', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  let offline = true;
+  await page.route('**/api/me', (route) =>
+    offline ? route.abort() : route.fulfill({ json: { ...anonymous, googleLoginAvailable: true } }),
+  );
+  await page.goto('/login?error=login_failed');
+  await expect(page.getByRole('status')).toHaveText('Checking sign-in…');
+  await expect(page.getByRole('alert')).toContainText('couldn’t connect');
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  expect((await retry.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  offline = false;
+  await retry.click();
+  await expect(page.getByRole('link', { name: 'Continue with Google' })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Couldn’t complete Google sign-in');
 });
 
 test('chat setup validates, saves centavos, shows accounts, and signs out', async ({
