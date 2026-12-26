@@ -12,8 +12,6 @@ import {
   ShieldCheck,
   RefreshCw,
   Sprout,
-  ArrowUp,
-  Check,
 } from 'lucide-react';
 import { getMe, logout, getFinance } from '../lib/api';
 import { TransactionsPage } from '../features/transactions/TransactionsPage';
@@ -27,6 +25,7 @@ import type { Finance, Obligation } from '@prudelo/contracts';
 import { SetupCard } from '../features/accounts/SetupCard';
 import type { MeResponse } from '@prudelo/contracts';
 import styles from './Workspace.module.css';
+import { ChatConversation } from '../features/chat/ChatConversation';
 
 const money = (value: number) =>
   new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value / 100);
@@ -203,39 +202,7 @@ export function Workspace() {
                   </h1>
                   <p>A clear view of your money. One conversation at a time.</p>
                 </div>
-                {!me.user.setupCompleted ? (
-                  <SetupCard me={me} />
-                ) : (
-                  <section className={styles.ready}>
-                    <span className={styles.readyIcon}>
-                      <Check size={23} />
-                    </span>
-                    <h2>You’ve made a good start.</h2>
-                    <p>
-                      Your {me.accounts.length}{' '}
-                      {me.accounts.length === 1 ? 'account is' : 'accounts are'} saved. Your records
-                      begin on {me.user.importStartDate}.
-                    </p>
-                    <p>
-                      Record income, spending, and transfers from Transactions. Your balances update
-                      when you save. AI chat will be available later.
-                    </p>
-                    <NavLink to="/transactions">Record a transaction →</NavLink>
-                  </section>
-                )}
-                <div className={styles.composer}>
-                  <input
-                    disabled
-                    aria-label="Chat unavailable"
-                    placeholder="Your AI conversation will be available soon…"
-                  />
-                  <button disabled aria-label="Send message">
-                    <ArrowUp size={18} />
-                  </button>
-                </div>
-                <p className={styles.composerNote}>
-                  You’re in control. Always review AI suggestions.
-                </p>
+                {!me.user.setupCompleted ? <SetupCard me={me} /> : <ChatConversation me={me} />}
               </>
             ) : ['Accounts', 'Transactions', 'Budget', 'Review', 'Obligations', 'Gmail'].includes(
                 page,

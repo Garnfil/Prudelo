@@ -13,6 +13,15 @@ const reasons: Record<string, string> = {
   unsupported_currency: 'A PHP transaction amount is needed in Review.',
   unsupported_format: 'Format not supported yet — enter details in Review.',
   unsupported_mime: 'Email content could not be fully decoded — check the original.',
+  ai_fallback_pending_review:
+    'AI filled only source-supported details. Confirm every field in Review.',
+  ai_fallback_disabled: 'AI fallback was off; this proposal remains available for manual review.',
+  ai_fallback_capped:
+    'AI fallback paused at the application allowance; this proposal remains available for manual review.',
+  ai_fallback_uncertain:
+    'AI request outcome or cost is uncertain; its reservation is retained. Review manually or retry later.',
+  ai_fallback_unresolved:
+    'AI could not confirm additional source-supported details. Review manually.',
   before_start: 'Received before your record start date.',
   event_before_start: 'Transaction occurred before your record start date.',
   sensitive_security_message: 'Security message omitted; no content retained.',
@@ -49,6 +58,19 @@ export function GmailPage({ me }: { me: MeResponse }) {
   const history = useQuery({
     queryKey: ['gmail-imports', page],
     queryFn: async () => importListSchema.parse(await request(`/gmail/imports?page=${page}`)),
+  });
+  const aiUsage = useQuery({
+    queryKey: ['ai-usage'],
+    queryFn: async () =>
+      request('/ai/usage') as Promise<{
+        enabled: boolean;
+        capped: boolean;
+        model: string | null;
+        month: string;
+        spentMicros: number;
+        allowanceMicros: number;
+        uncertainReservations: number;
+      }>,
   });
   const job = status.data?.job;
   useEffect(() => {
@@ -267,8 +289,32 @@ export function GmailPage({ me }: { me: MeResponse }) {
       <section className={styles.panel} aria-label="Manual email sync">
         <h2>A little catch-up.</h2>
         <p className={styles.muted}>
-          No scheduled sync and no AI calls. Missing details and unsupported formats stay pending
-          for your review.
+          No scheduled sync. Missing details and unsupported formats stay pending for your review.
+        </p>
+        <p className={styles.muted}>
+          AI fallback:{' '}
+          {aiUsage.data?.capped
+            ? 'paused at the application allowance'
+            : aiUsage.data?.enabled
+              ? `on (${aiUsage.data.model})`
+              : 'off'}
+          .
+          {aiUsage.data &&
+            ` This month: $${(aiUsage.data.spentMicros / 1_000_000).toFixed(3)} of $${(aiUsage.data.allowanceMicros / 1_000_000).toFixed(2)} reserved or used.`}
+          {aiUsage.data?.uncertainReservations
+            ? ` ${aiUsage.data.uncertainReservations} request(s) have unknown usage and remain fully reserved.`
+            : ''}{' '}
+          When enabled, only canonical amount, date, and event cues from eligible labeled messages
+          are sent to OpenAI; sender and headers are excluded. Requests disable storage and tools.
+          Uncertain costs remain reserved. Provider abuse monitoring may still apply.{' '}
+          <a
+            href="https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Set an enforced OpenAI project limit below US$10
+          </a>
+          .
         </p>
         <div className={styles.actions}>
           <button
@@ -337,6 +383,36 @@ export function GmailPage({ me }: { me: MeResponse }) {
                 <h3>{item.subject || 'Email omitted'}</h3>
                 <p className={styles.muted}>{reasons[item.reason] ?? item.reason}</p>
                 {item.proposalId && <NavLink to="/review">Review imported details →</NavLink>}
+                {item.proposalId &&
+                  [
+                    'unsupported_format',
+                    'malformed_fields',
+                    'unclassified_provider_activity',
+                    'ai_fallback_disabled',
+                    'ai_fallback_capped',
+                    'ai_fallback_uncertain',
+                    'ai_fallback_unresolved',
+                  ].includes(item.reason) && (
+                    <button
+                      className={styles.textButton}
+                      disabled={!aiUsage.data?.enabled || aiUsage.data.capped || !!active || busy}
+                      onClick={async () => {
+                        try {
+                          await request(`/gmail/imports/${item.id}/ai-retry`, me.csrfToken!, {});
+                          setNotice(
+                            'AI retry queued. The existing pending proposal will be updated for Review.',
+                          );
+                          await refresh();
+                        } catch (error) {
+                          setNotice(
+                            error instanceof Error ? error.message : 'Could not queue AI retry.',
+                          );
+                        }
+                      }}
+                    >
+                      Retry missing details with AI
+                    </button>
+                  )}
                 <details>
                   <summary>Source excerpt</summary>
                   <p className={styles.muted} style={{ whiteSpace: 'pre-wrap' }}>

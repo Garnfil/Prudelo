@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import type { Finance, MeResponse, Transaction } from '@prudelo/contracts';
 import { transactionTypes } from '@prudelo/contracts';
 import { getTransactions, saveCategory, voidTransaction } from '../../lib/api';
@@ -9,6 +10,8 @@ import { money, typeLabels } from '../../lib/finance';
 import styles from './finance.module.css';
 
 export function TransactionsPage({ finance, me }: { finance: Finance; me: MeResponse }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedRecord = searchParams.get('id');
   const [filters, setFilters] = useState({
     from: '',
     to: '',
@@ -26,8 +29,8 @@ export function TransactionsPage({ finance, me }: { finance: Finance; me: MeResp
   const [voiding, setVoiding] = useState<Transaction | null>(null);
   const client = useQueryClient();
   const query = useQuery({
-    queryKey: ['transactions', filters],
-    queryFn: () => getTransactions(filters),
+    queryKey: ['transactions', filters, linkedRecord],
+    queryFn: () => getTransactions(linkedRecord ? { id: linkedRecord, status: 'all' } : filters),
   });
   const voidMutation = useMutation({
     mutationFn: (record: Transaction) => voidTransaction(record.id, record.version, me.csrfToken!),
@@ -89,69 +92,78 @@ export function TransactionsPage({ finance, me }: { finance: Finance; me: MeResp
           onDone={() => setEditor(null)}
         />
       )}
-      <section className={styles.filters} aria-label="Transaction filters">
-        <label>
-          Search
-          <input
-            value={filters.q}
-            onChange={(e) => change('q', e.target.value)}
-            placeholder="Description"
-          />
-        </label>
-        <label>
-          From date
-          <input
-            type="date"
-            value={filters.from}
-            onChange={(e) => change('from', e.target.value)}
-          />
-        </label>
-        <label>
-          To date
-          <input type="date" value={filters.to} onChange={(e) => change('to', e.target.value)} />
-        </label>
-        <label>
-          Filter account
-          <select value={filters.accountId} onChange={(e) => change('accountId', e.target.value)}>
-            <option value="">All accounts</option>
-            {finance.accounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Filter type
-          <select value={filters.type} onChange={(e) => change('type', e.target.value)}>
-            <option value="">All types</option>
-            {transactionTypes.map((type) => (
-              <option key={type} value={type}>
-                {typeLabels[type]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Filter category
-          <select value={filters.categoryId} onChange={(e) => change('categoryId', e.target.value)}>
-            <option value="">All categories</option>
-            {finance.categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Status
-          <select value={filters.status} onChange={(e) => change('status', e.target.value)}>
-            <option value="posted">Posted</option>
-            <option value="voided">Voided</option>
-            <option value="all">All records</option>
-          </select>
-        </label>
-      </section>
+      {linkedRecord ? (
+        <button className={styles.secondary} type="button" onClick={() => setSearchParams({})}>
+          Show all transactions
+        </button>
+      ) : (
+        <section className={styles.filters} aria-label="Transaction filters">
+          <label>
+            Search
+            <input
+              value={filters.q}
+              onChange={(e) => change('q', e.target.value)}
+              placeholder="Description"
+            />
+          </label>
+          <label>
+            From date
+            <input
+              type="date"
+              value={filters.from}
+              onChange={(e) => change('from', e.target.value)}
+            />
+          </label>
+          <label>
+            To date
+            <input type="date" value={filters.to} onChange={(e) => change('to', e.target.value)} />
+          </label>
+          <label>
+            Filter account
+            <select value={filters.accountId} onChange={(e) => change('accountId', e.target.value)}>
+              <option value="">All accounts</option>
+              {finance.accounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Filter type
+            <select value={filters.type} onChange={(e) => change('type', e.target.value)}>
+              <option value="">All types</option>
+              {transactionTypes.map((type) => (
+                <option key={type} value={type}>
+                  {typeLabels[type]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Filter category
+            <select
+              value={filters.categoryId}
+              onChange={(e) => change('categoryId', e.target.value)}
+            >
+              <option value="">All categories</option>
+              {finance.categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Status
+            <select value={filters.status} onChange={(e) => change('status', e.target.value)}>
+              <option value="posted">Posted</option>
+              <option value="voided">Voided</option>
+              <option value="all">All records</option>
+            </select>
+          </label>
+        </section>
+      )}
       {query.isPending ? (
         <p role="status">Loading transactions…</p>
       ) : query.error ? (

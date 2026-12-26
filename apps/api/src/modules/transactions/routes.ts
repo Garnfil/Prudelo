@@ -21,6 +21,7 @@ import {
 
 const querySchema = z
   .object({
+    id: z.uuid().optional(),
     from: z.iso.date().optional(),
     to: z.iso.date().optional(),
     accountId: z.uuid().optional(),

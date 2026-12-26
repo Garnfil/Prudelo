@@ -62,6 +62,18 @@ test('Gmail label settings, manual sync, review outcomes, resume, and disconnect
       body = req.postDataJSON();
     if (req.method() !== 'GET') expect(req.headers()['x-csrf-token']).toBe(me.csrfToken);
     if (path === '/me') return route.fulfill({ json: me });
+    if (path === '/ai/usage')
+      return route.fulfill({
+        json: {
+          enabled: false,
+          capped: false,
+          model: null,
+          month: '2026-11-01',
+          spentMicros: 0,
+          allowanceMicros: 5_000_000,
+          uncertainReservations: 0,
+        },
+      });
     if (path === '/finance') return route.fulfill({ json: finance });
     if (path === '/proposals')
       return route.fulfill({

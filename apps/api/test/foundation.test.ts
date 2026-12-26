@@ -318,6 +318,16 @@ test('Phase 1 against PostgreSQL with a mocked Google exchange', async (t) => {
       assert.equal(response.status, 204);
       assert.equal((await (await request('/api/me')).json()).authenticated, false);
     });
+    await t.test(
+      'readiness requires the AI usage table and durable Gmail retry column',
+      async () => {
+        await database.pool.query('ALTER TABLE sync_jobs DROP COLUMN retry_import_id');
+        assert.equal((await request('/api/ready')).status, 503);
+        await database.pool.query('ALTER TABLE sync_jobs ADD COLUMN retry_import_id uuid');
+        await database.pool.query('DROP TABLE ai_usage');
+        assert.equal((await request('/api/ready')).status, 503);
+      },
+    );
     await t.test('a different Google subject cannot replace the bootstrapped owner', async () => {
       const result = await login('changed-subject');
       assert.match(result.callback.headers.get('location')!, /owner_not_allowed/);

@@ -1,5 +1,19 @@
 # Prudelo: phased implementation plan
 
+## Progress summary
+
+| Phase                                                                               | Complete | Remaining |
+| ----------------------------------------------------------------------------------- | -------: | --------: |
+| [0 · Interface planning](#phase-0-interface-planning)                               |        2 |         4 |
+| [1 · Application foundation](#phase-1-application-foundation)                       |        8 |         1 |
+| [2 · Manual finance foundation](#phase-2-manual-finance-foundation)                 |        5 |         0 |
+| [3 · Review and obligations](#phase-3-review-and-obligations)                       |        5 |         0 |
+| [4 · Deterministic Gmail import](#phase-4-deterministic-gmail-import)               |        6 |         1 |
+| [5 · AI extraction and cost controls](#phase-5-ai-extraction-and-cost-controls)     |        5 |         2 |
+| [6 · Conversational finance and advice](#phase-6-conversational-finance-and-advice) |        7 |         0 |
+| [7 · Personal release](#phase-7-personal-release)                                   |        0 |         8 |
+| **Total**                                                                           |   **38** |    **16** |
+
 The owner authorized directory structure and dependency scaffolding on November 22, 2026, after approving the Calm Ledger chat mockup. Read [PROJECT.md](PROJECT.md), [ARCHITECTURE.md](ARCHITECTURE.md), and [FRONTEND.md](FRONTEND.md) first. Ship one working milestone at a time; avoid building all integrations simultaneously.
 
 ## Current milestone
@@ -14,7 +28,9 @@ The owner authorized directory structure and dependency scaffolding on November 
 - Verified with real PostgreSQL and browser fixtures, including approval retries, stale proposals/targets, ownership, partial/global allocations, and complete rollback of a newly posted payment when allocation fails. See [review and obligation rules](REVIEW_AND_OBLIGATIONS.md).
 - Phase 4 Gmail import foundation implemented: separate read-only Gmail OAuth, encrypted refresh-token storage, user-created label selection, start-date filtering, durable paginated sync jobs, bounded retries and lease recovery, message-ID deduplication, sanitized source provenance, unsupported-format review proposals, and duplicate/transfer warnings in Review.
 - Phase 4 deterministic parsing uses the owner's sanitized MariBank and BPI templates. Imported drafts retain unresolved details for Review, including missing transaction dates, USD-only amounts, and classifications that depend on account ownership or transaction purpose.
-- Phase 4 acceptance still requires an owner-authorized live check of Gmail consent, sync, resume, and review with the configured Google project. Phase 5 AI work remains out of scope.
+- Phase 4 acceptance still requires an owner-authorized live check of Gmail consent, sync, resume, and review with the configured Google project.
+- Phase 5 adds opt-in OpenAI extraction to the Gmail worker, a shared US$5 monthly application allowance, and manual Review or explicit retry when extraction is deferred. Local verification used PostgreSQL and mocked OpenAI responses. The OpenAI project backstop and live sanitized benchmark remain pending.
+- Phase 6 adds an owner-scoped conversation, bounded finance tools, and pending transaction proposals that use the existing approval service. Weekly advice is generated on demand and marked stale when the budget or outstanding obligations change. Chat, Gmail extraction, and advice share the same allowance.
 - See the root README for commands, Google configuration, and test prerequisites. Remaining empty modules are planned boundaries.
 - The Phase 1 live Google sign-in acceptance check is tracked separately. The implementation uses server-side code exchange with PKCE/state/nonce checks, owner restriction, session rotation, and chat redirect; expired/reused callbacks return to a readable login state. Live acceptance requires the owner's interactive Google login and a persistent authenticated session; it is not inferred from mocked tests.
 - November 22 live check: token exchange initially failed because the Codex-launched backend lacked outbound network access. The same token-endpoint probe reached Google outside the restricted runtime. Restarting npm run dev with network access allowed the owner's real callback to complete and created an authenticated PostgreSQL session. Temporary diagnostics were removed. Browser-refresh confirmation remains pending; runtime network access cannot be established by the mocked exchange regression suite.
@@ -23,90 +39,125 @@ The owner authorized directory structure and dependency scaffolding on November 
 
 Deliverables:
 
-- Confirm a visual direction from FRONTEND.md.
-- Create desktop/mobile wireframes for chat, setup, review, and transaction entry.
-- Review approval semantics, transfer review, and weekly totals using fixtures.
-- Approve one chat and one review screen before expanding the visual system.
+- [x] Confirm the Calm Ledger visual direction from FRONTEND.md.
+- [ ] Create desktop/mobile wireframes for chat, setup, review, and transaction entry.
+- [ ] Review approval semantics, transfer review, and weekly totals using fixtures.
+- [x] Approve the Calm Ledger chat screen.
+- [ ] Approve the review screen before expanding the visual system.
 
-Complete when the owner accepts the navigation and visual direction. This design checkpoint does not block independent documentation or financial-model reasoning.
+Acceptance:
+
+- [ ] Confirm the owner's acceptance of the navigation and visual direction together.
+
+Independent documentation and financial-model reasoning can continue during this design checkpoint.
 
 ## Phase 1: application foundation
 
 Deliverables:
 
-- npm workspaces, TypeScript configuration, React/Vite, Express, PostgreSQL, migrations, Docker Compose, environment template.
-- Google login, database-backed sessions, personal-owner restriction, ownership helpers.
-- App shell, chat landing with setup card, account opening-date setup.
-- Basic validation, error handling, health checks, and sanitized logs.
+- [x] Set up npm workspaces, TypeScript, React/Vite, Express, PostgreSQL, migrations, Docker Compose, and the environment template.
+- [x] Implement Google login, database-backed sessions, the personal-owner restriction, and ownership helpers.
+- [x] Build the app shell, chat landing with setup card, and account opening-date setup.
+- [x] Add basic validation, error handling, health checks, and sanitized logs.
 
-Complete when the owner can start locally, sign in, and save account setup. Verify sessions, unauthorized access, timezone/date setup, and migrations from an empty database. Document actual startup commands once they exist.
+Acceptance:
+
+- [x] Document local startup commands in the root README.
+- [x] Verify that the app starts locally and saves account setup, including timezone and dates.
+- [x] Verify sessions and unauthorized access with a mocked Google exchange, and verify migrations from an empty PostgreSQL database.
+- [x] Verify that real Google sign-in creates an authenticated PostgreSQL session.
+- [ ] Confirm that the owner can refresh the browser and remain signed in after real Google login.
 
 ## Phase 2: manual finance foundation
 
 Deliverables:
 
-- Accounts and opening balances; income, expenses, refunds, transfers, and financing records.
-- Account movements, categories, transaction history, corrections, and deterministic summaries.
-- Weekly limit and remaining allowance without AI.
-- Liability semantics sufficient to prevent counting credit purchases and repayments twice.
+- [x] Support accounts and opening balances, income, expenses, refunds, transfers, and financing records.
+- [x] Implement account movements, categories, transaction history, corrections, and deterministic summaries.
+- [x] Calculate the weekly limit and remaining allowance without AI.
+- [x] Apply liability rules that prevent counting credit purchases and repayments twice.
 
-Complete when a known fixture set reconciles balances and expense totals. Test centavo arithmetic, opening boundaries, local week boundaries, refunds, transfer fees, loan proceeds, and principal repayments. Manual tracking must already be useful.
+Acceptance:
+
+- [x] Reconcile balances and expense totals against known fixtures. Cover centavo arithmetic, opening boundaries, local week boundaries, refunds, transfer fees, loan proceeds, and principal repayments.
 
 ## Phase 3: review and obligations
 
 Deliverables:
 
-- Shared proposal schema and staging service, detail editor, approval/rejection, bulk selection.
-- Atomic/versioned/idempotent approval and correction audit trail.
-- Obligations, partial payment links, due/overdue status, and remaining amounts.
+- [x] Add a shared proposal schema and staging service, detail editor, approval and rejection, and bulk selection.
+- [x] Make approvals atomic, versioned, and idempotent, and keep a correction audit trail.
+- [x] Add obligations, partial payment links, due and overdue status, and remaining amounts.
 
-Complete when pending records have no financial effect, repeated approval cannot duplicate records, stale proposals cannot commit silently, and payment allocations reconcile. Verify another user's IDs cannot be linked even though public signup is disabled.
+Acceptance:
+
+- [x] Verify that pending records have no financial effect, repeated approvals cannot duplicate records, and stale proposals cannot commit silently.
+- [x] Reconcile payment allocations and verify that another user's IDs cannot be linked.
 
 ## Phase 4: deterministic Gmail import
 
 Deliverables:
 
-- Gmail connection, label selection, start-date filtering, reconnect/disconnect.
-- Durable manual sync jobs, message pagination, ID deduplication, progress, bounded retries, and restart recovery.
-- Sanitized message normalization and provider parsers based on real examples. The supplied MariBank and BPI examples are implemented.
-- Source provenance and possible duplicate/transfer matching in review.
+- [x] Add Gmail connection, label selection, start-date filtering, reconnection, and disconnection.
+- [x] Add durable manual sync jobs with message pagination, ID deduplication, progress, bounded retries, and restart recovery.
+- [x] Normalize messages safely and parse the supplied MariBank and BPI examples.
+- [x] Show source provenance and possible duplicate or transfer matches in Review.
 
 PostgreSQL integration tests use a mocked Gmail provider to verify resumable sync, repeat-sync deduplication, rejected items, newly labeled mail, pre-start events, and the same-reference warning at approval. Browser fixtures cover label selection, sync status, resume, and import history.
 
-Complete when repeated sync creates no duplicate proposals, rejected imports stay rejected, interrupted work resumes, and newly labeled old messages are found. Verify malformed/irrelevant emails and pre-opening events. Unsupported formats are flagged without fabricated records.
+Acceptance:
+
+- [x] Verify that repeated sync creates no duplicate proposals, rejected imports stay rejected, interrupted work resumes, and newly labeled old messages are found.
+- [x] Verify handling of malformed or irrelevant emails and pre-opening events. Flag unsupported formats without fabricating records.
+- [ ] Run the owner-authorized live check of Gmail consent, sync, resume, and Review with the configured Google project.
 
 ## Phase 5: AI extraction and cost controls
 
 Deliverables:
 
-- OpenAI gateway, configured model/rates, structured extraction schema and validation.
-- Text minimization/masking, no-tool extraction, usage records, atomic cost reservation.
-- Provider backstop limit configuration, bounded retries, AI-disabled/manual fallback.
-- Sanitized extraction fixtures for the owner's provider formats.
+- [x] Add the OpenAI gateway, configure the model and rates, and validate structured extraction against a schema.
+- [x] Minimize and mask input text, disable tools during extraction, record usage, and reserve costs atomically.
+- [ ] Configure the provider backstop limit. The application retry bounds and manual fallback are implemented, and the [README](../README.md#ai-extraction-and-spending-controls) covers project setup.
+- [x] Create sanitized extraction fixtures for the owner's provider formats.
 
-Complete when missing facts remain unresolved, email instructions cannot trigger tools, credentials never enter prompts, and concurrent requests respect the application allowance. Test failures/timeouts without releasing uncertain cost reservations unsafely. Benchmark classification and money/date extraction; do not treat model confidence as proof.
+Acceptance:
+
+- [x] Verify that missing facts remain unresolved, email instructions cannot trigger tools, and credentials never enter prompts.
+- [x] Verify that concurrent requests respect the application allowance and that failures or timeouts preserve reservations when costs are uncertain.
+- [ ] Benchmark classification, money, and date extraction against the expected sanitized fixture results with the configured live model.
 
 ## Phase 6: conversational finance and advice
 
 Deliverables:
 
-- Read-only financial tools, bounded chat history, constrained tool orchestration.
-- Proposed transaction creation/correction with the existing confirmation UI/service.
-- On-demand budget explanation from deterministic summaries, with cache invalidation.
-- Clear AI unavailable, uncertain-answer, and spending-cap states.
+- [x] Add read-only financial tools, bound chat history, and constrain tool orchestration.
+- [x] Propose new transactions and corrections through the existing confirmation UI and service.
+- [x] Explain budgets on demand from deterministic summaries and invalidate cached results when their inputs change.
+- [x] Show clear states for unavailable AI, uncertain answers, and the spending cap.
 
-Complete when chat answers match approved database totals, users must confirm mutations, duplicate submissions cannot duplicate transactions, and missing account/date/classification triggers clarification. Verify refunds, transfers, repayments, and obligations are explained consistently.
+Acceptance:
+
+- [x] Verify that chat answers match approved database totals and explain refunds, transfers, repayments, and obligations consistently.
+- [x] Verify that users must confirm changes and repeated submissions cannot duplicate transactions.
+- [x] Verify that missing account, date, or classification details trigger clarification.
+
+Verification uses PostgreSQL fixtures and mocked provider responses. Browser tests cover preserving a draft on send failure and approving a chat proposal through the shared editor.
 
 ## Phase 7: personal release
 
 Deliverables:
 
-- Incremental validated formats for BPI, Maya, GCash, MariBank, and Atome where actual email samples exist.
-- Export/deletion, practical retention settings, encrypted backup and tested restoration.
-- Responsive/accessibility review of real screens and failure flows.
-- Operating instructions: startup, migration, backup/restore, Gmail reconnection, AI usage checks.
+- [ ] Incrementally validate formats for BPI, Maya, GCash, MariBank, and Atome where actual email samples exist.
+- [ ] Add export, deletion, practical retention settings, and encrypted backups.
+- [ ] Review real screens and failure flows for responsiveness and accessibility.
+- [ ] Document startup, migration, backup and restoration, Gmail reconnection, and AI usage checks.
 
-Complete when the owner uses a full weekly workflow, reviews imported records against source emails, restores a backup successfully, and confirms costs remain within the allowance. Unsupported provider formats must remain visibly unsupported rather than falsely advertised as reliable.
+Acceptance:
+
+- [ ] Have the owner complete a full weekly workflow and review imported records against source emails.
+- [ ] Restore an encrypted backup successfully.
+- [ ] Confirm that costs remain within the allowance.
+- [ ] Verify that unsupported provider formats are visibly flagged.
 
 ## Verification priorities
 

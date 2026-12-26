@@ -34,7 +34,7 @@ function amount(raw?: string, allowZero = false) {
   const cents = pesosToCentavos(value.replace(/,/g, ''));
   return cents !== null && (cents > 0 || (allowZero && cents === 0)) ? cents : null;
 }
-function date(raw?: string) {
+export function parseProviderDate(raw?: string) {
   if (!raw) return null;
   const value = raw.trim();
   let iso: string | null = null;
@@ -123,7 +123,7 @@ function result(
   provider: string,
 ): ParsedMail {
   const amountCentavos = amount(amountRaw ?? undefined),
-    effectiveDate = date(dateRaw ?? undefined),
+    effectiveDate = parseProviderDate(dateRaw ?? undefined),
     feeCentavos = feeRaw ? amount(feeRaw, true) : 0;
   const incomplete =
     amountCentavos === null || effectiveDate === null || (feeRaw !== null && feeCentavos === null);

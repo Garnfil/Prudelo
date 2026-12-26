@@ -29,6 +29,27 @@
       "when": 1795335972194,
       "tag": "0003_wet_nomad",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798094188507,
+      "tag": "0004_grey_tiger_shark",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798095048739,
+      "tag": "0005_careful_anthem",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798096766221,
+      "tag": "0006_worried_chronomancer",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 # Prudelo: architecture
 
-This is the implementation baseline for the agreed scope in [PROJECT.md](PROJECT.md). Phases 1–4 are implemented, including deterministic parsing for the supplied MariBank and BPI notifications. The Phase 4 live Gmail smoke check remains pending. AI capabilities remain planned. See [manual finance](MANUAL_FINANCE.md), [review/obligations](REVIEW_AND_OBLIGATIONS.md), and [the implementation plan](IMPLEMENTATION.md) for status and verification limits.
+This is the implementation baseline for the agreed scope in [PROJECT.md](PROJECT.md). Phases 1–4 include deterministic parsing for the supplied MariBank and BPI notifications. Phase 5 adds opt-in AI fallback and monthly cost controls. The live Gmail smoke check, OpenAI project limit setup, and live extraction benchmark remain pending. See [manual finance](MANUAL_FINANCE.md), [review/obligations](REVIEW_AND_OBLIGATIONS.md), and [the implementation plan](IMPLEMENTATION.md) for status and verification limits.
 
 ## System shape
 
@@ -135,7 +135,7 @@ Store minimal metadata, sanitized excerpts as needed for review, parsed fields, 
 
 ## Chat and AI boundaries
 
-Read tools: get_spending_summary, list_transactions, get_account_balances, get_upcoming_obligations, get_weekly_budget. Write-intent tools: propose_transaction and propose_transaction_update. Add other tools only when required by agreed scope.
+Read tools are `get_spending_summary`, `list_transactions`, `get_account_balances`, `get_upcoming_obligations`, and `get_weekly_budget`. The tools `stage_transaction_proposal` and `propose_transaction_update` prepare changes for review.
 
 Validate all tool arguments, clamp date ranges and result counts, and scope operations to the session owner. The model gets no arbitrary SQL, network, filesystem, or commit tool. A proposal tool stages changes only. Confirmation is a normal authenticated application action.
 
@@ -143,19 +143,23 @@ Extraction runs without tools. Treat email content as untrusted data, not instru
 
 Retain local history separately from model context. Send only a bounded recent window and the relevant query results. Do not send entire ledgers or mailboxes. Limit tool rounds, output tokens, input size, retry count, and concurrent calls. Configure the model rather than hardcoding it throughout the app.
 
+Chat facts use the same owner-scoped queries as the finance screens. The app renders amounts from structured results and uses the model to explain their meaning. The transaction proposal carries the same fields and version checks as Review. A stable client request ID lets chat replay a completed submission, including its proposal, after a retry. A correction must refer to an identified, posted transaction and preserve its version through confirmation.
+
 ## Weekly calculations
 
 Proposed week default: Monday-Sunday in Asia/Manila. Compute exact UTC boundaries from local dates. Weekly remaining = limit - net approved weekly expenses, including explicitly modeled refunds. Display negative remaining amounts honestly.
 
 Keep upcoming obligations and cash outflow separate from expense totals. Do not subtract an already recorded purchase again because its repayment is due. Explain suggested adjustments using calculated summaries; changing the stored limit requires an explicit save/confirmation.
 
-Generate advice on request. Cache by owner, week, limit version, financial revision, obligation revision, prompt version, and model; invalidate after relevant changes.
+Generate advice on request. Cache by owner and week, with a fingerprint of the calculated budget and outstanding obligations plus the prompt version and model. Compare the fingerprint on read and recheck it before saving a generated response.
 
 ## AI cost controls
 
 Target US$5 of AI usage inside the US$10 total ceiling. Before each request, atomically reserve a conservative maximum cost using configured rates and token bounds. Account for concurrent requests and retries. After success, reconcile against provider usage, including billed reasoning/output tokens where applicable. Keep uncertain timed-out requests reserved conservatively until resolved.
 
 Maintain one gateway for all AI calls; no alternate route may bypass the spending gate. Disable AI at the allowance and offer manual entry and pending retry. Configure provider-side enforced project limits as a backstop, with buffer for enforcement delay. Rate limits and spend limits solve different problems.
+
+Gmail extraction, chat, and budget advice use the shared allowance. Each model call in a chat turn reserves usage independently, including any follow-up after reading financial results. Chat and advice remain available independently of Gmail configuration when AI is enabled.
 
 Planning example from the November 22, 2026 research snapshot: GPT-5.4 mini standard rates were US$0.75/million input tokens and US$4.50/million output tokens. A month with 1.25 million input and 175,000 output tokens is approximately US$1.73 before extra work. These are assumptions, not a guaranteed bill or a requirement to use this model. Revalidate pricing/availability and test sanitized fixtures before integration.
 
@@ -200,4 +204,4 @@ These informed the conversation's planning snapshot. Recheck before live integra
 - [OpenAI spend limits](https://developers.openai.com/api/docs/guides/spend-limits)
 - [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
 
-Use store:false for OpenAI requests and leave optional training/data sharing disabled. This does not guarantee zero retention: provider abuse monitoring can still apply. Disclose that limitation and the user-directed data transfer; do not claim that consent alone resolves all provider policy requirements.
+Phase 5 extraction is disabled by default. Its backend-only OpenAI Responses request uses strict JSON Schema, no tools, `store:false`, finite timeout/token bounds, and zero SDK retries. It receives only canonical amount, date, and type candidates, with no sender, headers, or free-form merchant data. Each extracted value must match the locally derived candidate set; missing or conflicting facts remain null. An application-global PostgreSQL advisory lock protects monthly reservations. Unknown usage keeps the full reservation. Rates are configured for GPT-5.4 mini standard input/output ($0.75/$4.50 per million tokens), and the default app allowance is US$5. Use an enforced OpenAI project cap with a buffer below US$10; provider enforcement can be delayed. `store:false` does not guarantee zero retention because abuse monitoring may apply.

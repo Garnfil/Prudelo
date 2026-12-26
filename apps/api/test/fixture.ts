@@ -9,8 +9,13 @@ import { createFoundationRuntime } from '../src/modules/auth/runtime.js';
 import { users, accounts, sessions } from '../src/db/schema.js';
 import { seedCategories } from '../src/modules/transactions/service.js';
 import type { GmailProvider } from '../src/modules/gmail/provider.js';
+import type { AiRuntime } from '../src/modules/ai/gateway.js';
+import type { Database } from '../src/db/client.js';
 
-export async function createFixture(gmail?: { provider: GmailProvider; key: string }) {
+export async function createFixture(
+  gmail?: { provider: GmailProvider; key: string },
+  makeAi?: (database: Database) => AiRuntime,
+) {
   const connection = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
   if (
     !connection ||
@@ -35,6 +40,7 @@ export async function createFixture(gmail?: { provider: GmailProvider; key: stri
     secureCookies: false,
   });
   if (gmail) runtime.gmail = { database, ...gmail };
+  if (makeAi) runtime.ai = makeAi(database);
   try {
     await migrate(database.db, {
       migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)),

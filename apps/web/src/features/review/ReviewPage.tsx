@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NavLink } from 'react-router-dom';
 import type { Finance, MeResponse, Proposal, ProposalAction } from '@prudelo/contracts';
@@ -15,10 +16,12 @@ import type { Approval } from '../../lib/review-api';
 import { TransactionForm } from '../transactions/TransactionForm';
 import { ObligationForm } from '../obligations/ObligationForm';
 import { money, pesos, typeLabels } from '../../lib/finance';
+import { getTransactions } from '../../lib/api';
 import styles from '../transactions/finance.module.css';
 import reviewStyles from './review.module.css';
 
 export function ReviewPage({ finance, me }: { finance: Finance; me: MeResponse }) {
+  const location = useLocation();
   const [status, setStatus] = useState('pending'),
     [page, setPage] = useState(1),
     [selected, setSelected] = useState<Record<string, number>>({}),
@@ -86,7 +89,8 @@ export function ReviewPage({ finance, me }: { finance: Finance; me: MeResponse }
       await refresh();
     },
   });
-  const detail = query.data?.items.find((row) => row.id === detailId);
+  const linkedProposal = new URLSearchParams(location.search).get('proposal');
+  const detail = query.data?.items.find((row) => row.id === (detailId ?? linkedProposal));
   return (
     <>
       <div className={styles.title}>
@@ -362,7 +366,7 @@ function actionAmount(action: ProposalAction) {
           : null;
   return typeof amount === 'number' ? money(amount) : 'Amount missing';
 }
-function ProposalDetail({
+export function ProposalDetail({
   proposal,
   finance,
   me,
@@ -388,6 +392,16 @@ function ProposalDetail({
       proposal.before && typeof proposal.before === 'object'
         ? (proposal.before as Record<string, unknown>)
         : null;
+  const refundOf =
+    action.kind === 'transaction.create' || action.kind === 'transaction.correct'
+      ? action.draft.refundOfId
+      : null;
+  const refundSource = useQuery({
+    queryKey: ['transactions', { id: refundOf }],
+    queryFn: () => getTransactions({ id: refundOf!, status: 'all' }),
+    enabled: Boolean(refundOf),
+  });
+  const originalPurchase = refundSource.data?.items[0];
   const refreshVersion = useMutation({
     mutationFn: async () => {
       if (typeof current?.version !== 'number') return;
@@ -489,6 +503,19 @@ function ProposalDetail({
             {action.draft.feeCentavos ? ` · Fees ${money(action.draft.feeCentavos)}` : ''}
           </p>
         )}
+        {refundOf && (
+          <p>
+            {originalPurchase ? (
+              <>
+                Refund for {originalPurchase.description} · {originalPurchase.effectiveDate} ·{' '}
+                {money(originalPurchase.amountCentavos)}.{' '}
+              </>
+            ) : (
+              'Original purchase details are loading or unavailable. '
+            )}
+            <NavLink to={`/transactions?id=${refundOf}`}>Open original purchase →</NavLink>
+          </p>
+        )}
         {(action.kind === 'obligation.create' || action.kind === 'obligation.correct') && (
           <p>Due {action.draft.dueDate ?? 'Date missing'} · No balance or expense posting.</p>
         )}
@@ -530,7 +557,10 @@ function ProposalDetail({
           <button
             className={styles.primary}
             disabled={
-              busy || proposal.issues.length > 0 || Boolean(proposal.warnings.length && !ack)
+              busy ||
+              proposal.issues.length > 0 ||
+              Boolean(proposal.origin === 'chat' && refundOf && !originalPurchase) ||
+              Boolean(proposal.warnings.length && !ack)
             }
             onClick={() => onApprove(ack)}
           >
@@ -567,7 +597,9 @@ function ProposalDetail({
         <p role="status">
           Approved.{' '}
           {proposal.result?.transactionId && (
-            <NavLink to="/transactions">Open transactions →</NavLink>
+            <NavLink to={`/transactions?id=${proposal.result.transactionId}`}>
+              Open transactions →
+            </NavLink>
           )}{' '}
           {proposal.result?.obligationId && <NavLink to="/obligations">Open obligations →</NavLink>}
         </p>

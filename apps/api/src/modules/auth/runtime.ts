@@ -4,6 +4,7 @@ import type { Database } from '../../db/client.js';
 import type { GoogleProvider, OAuthAttempt } from './google.js';
 import { logger } from '../../lib/logger.js';
 import type { GmailRuntime } from '../gmail/service.js';
+import type { AiRuntime } from '../ai/gateway.js';
 
 declare module 'express-session' {
   interface SessionData {
@@ -45,6 +46,7 @@ export function createFoundationRuntime(
     config,
     google,
     gmail: undefined as GmailRuntime | undefined,
+    ai: undefined as AiRuntime | undefined,
     sessionMiddleware: session({
       store,
       secret: config.sessionSecret,

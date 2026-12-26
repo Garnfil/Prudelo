@@ -477,6 +477,17 @@ export async function approveProposal(
     return dto(tx, userId, after!);
   });
 }
+export async function proposalDetail(database: Database, userId: string, id: string) {
+  return database.db.transaction(
+    async (tx) => {
+      const [row] = await tx.select().from(proposals).where(scope(userId, id));
+      if (!row) throw new AppError(404, 'PROPOSAL_NOT_FOUND', 'Proposal not found.');
+      return dto(tx, userId, row);
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+}
+
 export async function proposalList(
   database: Database,
   userId: string,

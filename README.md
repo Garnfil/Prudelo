@@ -15,7 +15,7 @@ Read these documents in order before implementing:
 
 ## Status
 
-Phases 1–3 are implemented. Phase 4 adds read-only Gmail consent, selected-label sync, resumable jobs, message deduplication, and deterministic parsers for the supplied MariBank and BPI notification formats. Imports enter Review before affecting the ledger. The live Gmail smoke check remains pending. Google sign-in must be configured locally before use. Real Google exchange and creation of an authenticated PostgreSQL session were verified on November 22, 2026. Browser-refresh confirmation remains pending. AI remains a later phase.
+Phases 1–3 cover sign-in, manual finance, Review, and obligations. Phase 4 adds selected-label Gmail import and the supplied MariBank and BPI formats. Phase 5 adds opt-in AI extraction and usage controls. Phase 6 adds conversational finance, transaction proposals in Chat, and on-demand weekly budget advice. Imports and chat proposals enter the same review flow before affecting the ledger. The live Gmail smoke check, OpenAI project limit setup, and live extraction benchmark remain pending. Google sign-in must be configured locally before use. Real Google exchange and creation of an authenticated PostgreSQL session were verified on November 22, 2026. Browser-refresh confirmation remains pending.
 
 The product decisions in PROJECT.md were agreed with the owner. Architecture choices are the implementation baseline. Transactions, Accounts, Budget, Review, Obligations, and Gmail import settings are available after setup. Gmail import requires separate authorization and a selected label. The AI composer remains disabled until its feature exists.
 
@@ -137,7 +137,7 @@ Recognized notifications prefill supported PHP amounts and explicit transaction 
 
 ## Database tooling
 
-Set DATABASE_URL in .env before database commands. Apply all checked-in migrations: identity/account/session, ledger/category/budget/audit, and review/obligations. Existing user categories are backfilled; existing opening balances are preserved.
+Set `DATABASE_URL` in `.env` before database commands. Apply all checked-in migrations, including the chat and budget advice tables. Existing user categories are backfilled and existing opening balances are preserved.
 
 ```powershell
 npm run db:generate
@@ -145,6 +145,32 @@ npm run db:migrate
 ```
 
 Use existing migrations on startup; generate a new migration only after an intentional schema change. Do not edit an already applied migration or use a destructive schema reset on personal data.
+
+## AI extraction and spending controls
+
+AI extraction is off by default. Use a dedicated project key. In the OpenAI API Platform, open **Organization settings → Prudelo project → Limits**, set a monthly spend limit such as US$7, and turn on **Enforce a hard limit**. A threshold below the US$10 project budget leaves room for provider enforcement delays. Keep optional provider data sharing off. [Managing projects in the API platform](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform)
+
+Apply the database migrations and set `AI_ENABLED=true` and `OPENAI_API_KEY` in the backend `.env` to enable chat, on-demand budget advice, and extraction fallback for eligible Gmail imports. The default model is `gpt-5.4-mini`. Keep `AI_INPUT_RATE_USD_PER_MILLION` and `AI_OUTPUT_RATE_USD_PER_MILLION` at or above current provider pricing. The standard rates are US$0.75 and US$4.50 per million input and output tokens, respectively. The shared application allowance defaults to US$5 per UTC month. PostgreSQL reserves the estimated maximum cost before each request and holds the reservation when billing is uncertain. [Model pricing](https://developers.openai.com/api/docs/models/gpt-5.4-mini)
+
+Gmail extraction sends validated amount, date, and event-type candidates and uses strict structured output with tools disabled. Extracted values are matched against source evidence and stay pending in Review. AI requests use `store:false`, a 12-second timeout, bounded input and output, and zero automatic SDK retries. Provider abuse monitoring may still apply. [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
+
+The Gmail page shows the current month's usage and fallback status. When AI defers an import, finish its draft in Review or use **Retry missing details with AI** on the original import before editing it. To evaluate the model, run the paid benchmark on the included sanitized fixtures after enabling AI and applying migrations. In PowerShell, run these commands.
+
+```powershell
+$env:RUN_SANITIZED_AI_BENCHMARK = 'true'
+npm run ai:benchmark -w @prudelo/api
+Remove-Item Env:RUN_SANITIZED_AI_BENCHMARK
+```
+
+### Chat and budget advice
+
+In **Chat**, ask what you spent this week or which payments are coming up. The figures come from your recorded ledger and obligations. Pending proposals stay out of ledger totals. A refund offsets spending, a transfer or repayment principal moves balances, and explicit fees and interest can count toward spending. Upcoming payments appear separately from the weekly spending total.
+
+Ask Chat to record an expense or correct an existing transaction. Supply the account, date, and what the transaction represents. Open the proposal, verify its details, and approve it to update the ledger. You can edit or cancel it before approval, or open it again from **Review**.
+
+On **Budget**, request an explanation of the current week. Check the generated time and request a fresh explanation if the inputs change. Save weekly limit changes with the regular budget form. If AI is unavailable or capped, you can keep using the budget totals, ledger, and manual transaction forms.
+
+Chat sends a bounded portion of recent messages and relevant financial results to OpenAI. Budget advice sends the relevant weekly figures and obligations. Keep credentials and full account numbers out of chat messages. [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
 
 ## Dependency notes
 

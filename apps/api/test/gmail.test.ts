@@ -7,6 +7,7 @@ import type { GmailProvider, MailMessage } from '../src/modules/gmail/provider.j
 import { GmailFault, GMAIL_SCOPE } from '../src/modules/gmail/provider.js';
 import type { OAuthAttempt } from '../src/modules/auth/google.js';
 import { encryptToken, decryptToken } from '../src/modules/gmail/crypto.js';
+import { evidence } from '../src/modules/gmail/ai.js';
 import { minimize, normalizeMessage } from '../src/modules/gmail/normalize.js';
 import { parseMail } from '../src/modules/gmail/parser.js';
 import {
@@ -16,7 +17,10 @@ import {
   processSyncStep,
   disconnect,
   resumeSync,
+  retryAiImport,
 } from '../src/modules/gmail/service.js';
+import { createAiRuntime } from '../src/modules/gmail/ai.js';
+import type { GmailRuntime } from '../src/modules/gmail/service.js';
 import {
   gmailConnections,
   syncJobs,
@@ -280,6 +284,36 @@ test('Gmail encryption binds ciphertext to its owner and normalization never ren
   assert.equal(unknown.draft?.effectiveDate, null);
 });
 
+test('AI evidence reduces actual MariBank and BPI date formats to canonical values only', () => {
+  const mari = evidence(
+    [
+      'Your MariCard Credit transaction was successful:',
+      'Transaction Amount: PHP 123.45',
+      'Transaction Time: 01 Nov 2026 12:34',
+      'Merchant: Cafe',
+      'Reference No: MARI-123456789',
+    ].join('\n'),
+  );
+  assert.deepEqual(mari.amounts, ['123.45']);
+  assert.deepEqual(mari.dates, ['2026-11-01']);
+  assert.deepEqual(mari.cues, ['expense']);
+  const bpi = evidence(
+    [
+      'Load Prepaid Phone Details',
+      'Transaction Date and Time',
+      'Sunday, Nov 01 2026; 12:34:00 PM (GMT +8)',
+      'Amount',
+      'PHP 50.00',
+      'Mobile Number',
+      '09123456789',
+    ].join('\n'),
+  );
+  assert.deepEqual(bpi.amounts, ['50.00']);
+  assert.deepEqual(bpi.dates, ['2026-11-01']);
+  assert.deepEqual(bpi.cues, ['expense']);
+  assert.doesNotMatch(JSON.stringify({ mari, bpi }), /Cafe|MARI-|Sunday|GMT|091234/);
+});
+
 test('durable Gmail jobs stage only reviewed proposals and preserve deduplication across retries', async (t) => {
   let attempt: OAuthAttempt | undefined,
     identitySubject = 'fixture-owner',
@@ -360,7 +394,7 @@ test('durable Gmail jobs stage only reviewed proposals and preserve deduplicatio
     'unknown',
     message(
       'Receipt',
-      'Unrecognized provider. Account: 123456789012 Ref: REF1234567890 PHP 120.50 https://tracking.invalid',
+      'Unrecognized provider.\nAmount: PHP 120.50\nDate: 2026-11-02\nTransaction Type: expense\nAccount: 123456789012 Ref: REF1234567890 https://tracking.invalid',
     ),
   );
   bodies.set('otp', message('OTP security code', 'OTP 123456'));
@@ -421,7 +455,7 @@ test('durable Gmail jobs stage only reviewed proposals and preserve deduplicatio
   };
   const fixture = await createFixture({ provider, key }),
     { database, owner, other, owned, request } = fixture;
-  const runtime = { database, provider, key };
+  const runtime: GmailRuntime = { database, provider, key };
   async function json(response: Response, status = 200) {
     const body = await response.json();
     assert.equal(response.status, status, JSON.stringify(body));
@@ -576,8 +610,49 @@ test('durable Gmail jobs stage only reviewed proposals and preserve deduplicatio
         );
         assert.ok(pending.items[0].issues.length);
         assert.equal((await database.db.select().from(transactions)).length, 1);
+        const reply = JSON.stringify({ type: 'expense', amount: '120.50', date: '2026-11-02' });
+        runtime.ai = createAiRuntime(
+          database,
+          'test-key',
+          'gpt-5.4-mini',
+          5,
+          0.75,
+          4.5,
+          async () =>
+            new Response(
+              JSON.stringify({
+                id: 'resp_retry',
+                object: 'response',
+                created_at: 1,
+                status: 'completed',
+                model: 'gpt-5.4-mini',
+                output: [
+                  {
+                    type: 'message',
+                    id: 'msg_retry',
+                    status: 'completed',
+                    role: 'assistant',
+                    content: [{ type: 'output_text', text: reply }],
+                  },
+                ],
+                usage: { input_tokens: 40, output_tokens: 18, total_tokens: 58 },
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+        );
+        const retry = await retryAiImport(runtime, owner.id, imported.id);
+        await processSyncStep(runtime);
+        await drain();
+        assert.equal((await json(await request(`/sync-jobs/${retry.id}`))).status, 'completed');
+        const enriched = (await json(await request('/proposals'))).items.find(
+          (item: { id: string }) => item.id === imported.proposalId,
+        );
+        assert.equal(enriched.id, imported.proposalId, 'retry updates the same proposal');
+        assert.equal(enriched.version, 2);
+        assert.equal(enriched.action.draft.amountCentavos, 12050);
+        assert.equal(enriched.action.draft.effectiveDate, '2026-11-02');
         await json(
-          await request(`/proposals/${imported.proposalId}/reject`, { expectedVersion: 1 }),
+          await request(`/proposals/${imported.proposalId}/reject`, { expectedVersion: 2 }),
         );
         const fetched = getCount;
         await startSync(runtime, owner.id, randomUUID());

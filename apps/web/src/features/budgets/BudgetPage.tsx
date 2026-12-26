@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { localDate, pesosToCentavos } from '@prudelo/contracts';
 import type { Budget, MeResponse } from '@prudelo/contracts';
+import { NavLink } from 'react-router-dom';
 import { getFinance, saveBudget } from '../../lib/api';
 import { money, pesos } from '../../lib/finance';
 import styles from '../transactions/finance.module.css';
@@ -9,6 +10,54 @@ import styles from '../transactions/finance.module.css';
 export function BudgetPage({ me }: { me: MeResponse }) {
   const [date, setDate] = useState(() => localDate(me.user!.timezone));
   const query = useQuery({ queryKey: ['finance', date], queryFn: () => getFinance(date) });
+  const advice = useQuery({
+    queryKey: ['budget-advice', date],
+    queryFn: async () => {
+      const response = await fetch(`/api/budget/advice?date=${date}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Could not load saved budget advice.');
+      return response.json() as Promise<{
+        advice: string | null;
+        generatedAt: string | null;
+        stale: boolean;
+        available: boolean;
+        facts?: {
+          outstandingObligations: number;
+          outstandingItems: {
+            id: string;
+            provider: string;
+            dueDate: string;
+            remainingCentavos: number;
+            status: string;
+          }[];
+        };
+      }>;
+    },
+    staleTime: 0,
+    refetchOnMount: 'always',
+  });
+  const [adviceBusy, setAdviceBusy] = useState(false),
+    [adviceError, setAdviceError] = useState('');
+  async function generateAdvice() {
+    setAdviceBusy(true);
+    setAdviceError('');
+    try {
+      const response = await fetch('/api/budget/advice', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': me.csrfToken! },
+        body: JSON.stringify({ date }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error?.message ?? 'Could not generate budget advice.');
+      }
+      await advice.refetch();
+    } catch (error) {
+      setAdviceError(error instanceof Error ? error.message : 'Could not generate budget advice.');
+    } finally {
+      setAdviceBusy(false);
+    }
+  }
   return (
     <>
       <div className={styles.title}>
@@ -25,8 +74,12 @@ export function BudgetPage({ me }: { me: MeResponse }) {
         <input
           type="date"
           value={date}
+          disabled={adviceBusy}
           onChange={(e) => {
-            if (e.target.value) setDate(e.target.value);
+            if (e.target.value) {
+              setAdviceError('');
+              setDate(e.target.value);
+            }
           }}
         />
       </label>
@@ -45,6 +98,62 @@ export function BudgetPage({ me }: { me: MeResponse }) {
             csrf={me.csrfToken!}
           />
           <section className={styles.panel}>
+            <h2>Budget observations</h2>
+            {advice.data?.facts?.outstandingItems.length ? (
+              <div>
+                <h3>Outstanding obligations</h3>
+                {advice.data.facts.outstandingItems.map((item) => (
+                  <p key={item.id}>
+                    {item.provider} · due {item.dueDate} · {money(item.remainingCentavos)} remaining
+                    ({item.status})
+                  </p>
+                ))}
+                <p>
+                  <NavLink to="/obligations">
+                    View all {advice.data.facts.outstandingObligations} obligations →
+                  </NavLink>
+                </p>
+              </div>
+            ) : (
+              advice.data?.facts && <p className={styles.muted}>No outstanding obligations.</p>
+            )}
+            {advice.data?.stale && <p role="status">Saved advice is out of date.</p>}
+            {advice.data?.advice && <p>{advice.data.advice}</p>}
+            {advice.data?.generatedAt && (
+              <p className={styles.muted}>
+                Generated {new Date(advice.data.generatedAt).toLocaleString()}
+              </p>
+            )}
+            {advice.isPending && <p role="status">Loading budget observations…</p>}
+            {advice.isError && (
+              <p role="alert" className={styles.error}>
+                {advice.error.message}
+              </p>
+            )}
+            {advice.data?.available === false && (
+              <p className={styles.muted}>
+                AI is unavailable. Your recorded totals are shown above.
+              </p>
+            )}
+            <button
+              className={styles.primary}
+              type="button"
+              disabled={adviceBusy || !advice.data?.available}
+              onClick={() => void generateAdvice()}
+            >
+              {adviceBusy
+                ? 'Generating…'
+                : advice.data?.advice
+                  ? 'Refresh observations'
+                  : 'Get observations'}
+            </button>
+            {adviceError && (
+              <p role="alert" className={styles.error}>
+                {adviceError}
+              </p>
+            )}
+          </section>
+          <section className={styles.panel}>
             <h2>Spending by category</h2>
             <p className={styles.muted}>
               {query.data.budget.weekStart} – {query.data.budget.weekEnd} · {me.user!.timezone}
@@ -61,7 +170,7 @@ export function BudgetPage({ me }: { me: MeResponse }) {
             )}
             <p className={styles.notice}>
               Refunds reduce spending in the week they are received. Negative spending can increase
-              the remaining allowance. Upcoming obligations and AI advice are not included yet.
+              the remaining allowance. Outstanding obligations appear separately above.
             </p>
           </section>
         </>
@@ -102,7 +211,12 @@ function BudgetEditor({ budget, csrf }: { budget: Budget; csrf: string }) {
         throw new Error('Enter a limit of zero or more with up to two decimals.');
       return saveBudget(budget.weekStart, cents, csrf);
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: ['finance'] }),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['finance'] }),
+        client.invalidateQueries({ queryKey: ['budget-advice'] }),
+      ]);
+    },
   });
   return (
     <section className={styles.panel}>

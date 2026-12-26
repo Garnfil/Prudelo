@@ -131,7 +131,7 @@ test('chat setup validates, saves centavos, shows accounts, and signs out', asyn
     await page.screenshot({ path: testInfo.outputPath(`chat-setup-${width}.png`), fullPage: true });
   }
   await page.getByRole('button', { name: 'Save and continue' }).click();
-  await expect(page.getByRole('heading', { name: 'You’ve made a good start.' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message Prudelo' })).toBeVisible();
   expect(savedInput!.accounts[0]!.openingBalanceCentavos).toBe(29);
   expect(savedInput!.accounts[1]!.openingBalanceCentavos).toBe(-80000);
   expect(savedInput!.weeklyLimitCentavos).toBe(300000);

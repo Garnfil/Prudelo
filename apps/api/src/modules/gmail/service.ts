@@ -2,8 +2,15 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { and, eq, sql, desc, inArray } from 'drizzle-orm';
 import { localDate } from '@prudelo/contracts';
 import type { Database } from '../../db/client.js';
-import { gmailConnections, syncJobs, importMessages, users, accounts } from '../../db/schema.js';
-import { ownerLock } from '../transactions/service.js';
+import {
+  gmailConnections,
+  syncJobs,
+  importMessages,
+  users,
+  accounts,
+  proposals,
+} from '../../db/schema.js';
+import { ownerLock, audit } from '../transactions/service.js';
 import type { Tx } from '../transactions/service.js';
 import { stageProposalInTx } from '../proposals/service.js';
 import { AppError } from '../../lib/errors.js';
@@ -12,8 +19,14 @@ import type { GmailProvider, Mailbox } from './provider.js';
 import { mailFault } from './provider.js';
 import { normalizeMessage, minimize } from './normalize.js';
 import { parseMail, PARSER_VERSION } from './parser.js';
+import { draftFromFallback, extractFallback, type AiRuntime } from './ai.js';
 
-export type GmailRuntime = { database: Database; provider: GmailProvider; key: string };
+export type GmailRuntime = {
+  database: Database;
+  provider: GmailProvider;
+  key: string;
+  ai?: AiRuntime;
+};
 type Connection = typeof gmailConnections.$inferSelect;
 type Job = typeof syncJobs.$inferSelect;
 export async function connection(database: Database, userId: string) {
@@ -264,6 +277,105 @@ export async function startSync(runtime: GmailRuntime, userId: string, clientReq
     return publicJob(job!);
   });
 }
+export async function retryAiImport(runtime: GmailRuntime, userId: string, importId: string) {
+  if (!runtime.ai) throw new AppError(409, 'AI_DISABLED', 'AI fallback is disabled.');
+  const row = await connection(runtime.database, userId);
+  if (
+    !row?.labelId ||
+    row.status !== 'connected' ||
+    !(await labels(runtime, userId)).some((label) => label.id === row.labelId)
+  )
+    throw new AppError(
+      409,
+      'GMAIL_RECONNECT',
+      'Reconnect Gmail and confirm the selected label before retrying.',
+    );
+  return runtime.database.db.transaction(async (tx) => {
+    await ownerLock(tx, userId);
+    const [current] = await tx
+      .select()
+      .from(gmailConnections)
+      .where(eq(gmailConnections.userId, userId));
+    if (
+      !current ||
+      current.id !== row.id ||
+      current.generation !== row.generation ||
+      current.status !== 'connected' ||
+      current.labelId !== row.labelId
+    )
+      throw new AppError(409, 'GMAIL_CHANGED', 'Gmail settings changed. Reload and retry.');
+    const [item] = await tx
+      .select()
+      .from(importMessages)
+      .where(
+        and(
+          eq(importMessages.userId, userId),
+          eq(importMessages.id, importId),
+          eq(importMessages.connectionId, row.id),
+        ),
+      );
+    if (
+      !item?.proposalId ||
+      item.status !== 'manual_review' ||
+      ![
+        'unsupported_format',
+        'malformed_fields',
+        'unclassified_provider_activity',
+        'ai_fallback_disabled',
+        'ai_fallback_capped',
+        'ai_fallback_uncertain',
+        'ai_fallback_unresolved',
+      ].includes(item.reason)
+    )
+      throw new AppError(
+        409,
+        'AI_RETRY_INELIGIBLE',
+        'This import is not eligible for an AI retry.',
+      );
+    const [proposal] = await tx
+      .select()
+      .from(proposals)
+      .where(and(eq(proposals.userId, userId), eq(proposals.id, item.proposalId)));
+    if (
+      !proposal ||
+      proposal.origin !== 'email' ||
+      proposal.status !== 'pending' ||
+      proposal.version !== 1
+    )
+      throw new AppError(
+        409,
+        'AI_RETRY_CHANGED',
+        'Only untouched pending imports can be retried. Review the current proposal.',
+      );
+    const [active] = await tx
+      .select()
+      .from(syncJobs)
+      .where(
+        and(eq(syncJobs.userId, userId), inArray(syncJobs.status, ['queued', 'running', 'paused'])),
+      );
+    if (active)
+      throw new AppError(409, 'SYNC_ACTIVE', 'Another sync is active. Retry after it finishes.');
+    const [user] = await tx.select().from(users).where(eq(users.id, userId));
+    if (!user?.importStartDate)
+      throw new AppError(409, 'SETUP_REQUIRED', 'Complete account setup first.');
+    const [job] = await tx
+      .insert(syncJobs)
+      .values({
+        userId,
+        connectionId: row.id,
+        generation: row.generation,
+        clientRequestId: randomUUID(),
+        status: 'queued',
+        startDate: user.importStartDate,
+        timezone: user.timezone,
+        pendingIds: [item.gmailMessageId],
+        listingDone: 1,
+        retryImportId: item.id,
+      })
+      .returning();
+    return publicJob(job!);
+  });
+}
 export async function resumeSync(runtime: GmailRuntime, userId: string, id: string) {
   return runtime.database.db.transaction(async (tx) => {
     await ownerLock(tx, userId);
@@ -415,8 +527,18 @@ export async function processSyncStep(runtime: GmailRuntime) {
         ),
       );
     if (existing) {
-      await checkpoint(runtime, job, async () => nextMessage(job, 'skipped'));
-      return true;
+      if (job.retryImportId && job.retryImportId === existing.id) {
+        if (!existing.proposalId || existing.status !== 'manual_review') {
+          await checkpoint(runtime, job, async () => ({
+            status: 'completed',
+            errorCode: 'RETRY_NOT_ELIGIBLE',
+          }));
+          return true;
+        }
+      } else {
+        await checkpoint(runtime, job, async () => nextMessage(job, 'skipped'));
+        return true;
+      }
     }
     const message = await box.get(messageId);
     const normalized = normalizeMessage(message),
@@ -445,6 +567,41 @@ export async function processSyncStep(runtime: GmailRuntime) {
       parsed.reason = 'event_before_start';
       parsed.draft = null;
     }
+    let aiRetried = false;
+    if (
+      !normalized.unsupported &&
+      parsed.status === 'manual_review' &&
+      ['unsupported_format', 'malformed_fields', 'unclassified_provider_activity'].includes(
+        parsed.reason,
+      ) &&
+      message.labelIds?.includes(row.labelId!) === true &&
+      Number.isFinite(receipt) &&
+      receipt > 0 &&
+      localDate(job.timezone, new Date(receipt)) >= job.startDate &&
+      parsed.reason !== 'event_before_start'
+    ) {
+      const outcome = await extractFallback(runtime.ai, job.userId, normalized.text);
+      const result = outcome.status === 'complete' ? outcome.value : null;
+      const fallback = result && draftFromFallback(result);
+      if (fallback) {
+        if (!fallback.effectiveDate || fallback.effectiveDate >= job.startDate) {
+          aiRetried = true;
+          parsed.draft = parsed.draft
+            ? {
+                ...parsed.draft,
+                type: parsed.draft.type ?? fallback.type,
+                amountCentavos: parsed.draft.amountCentavos ?? fallback.amountCentavos,
+                effectiveDate: parsed.draft.effectiveDate ?? fallback.effectiveDate,
+              }
+            : fallback;
+          parsed.reason = 'ai_fallback_pending_review';
+          parsed.status = 'manual_review';
+        }
+      } else if (outcome.status !== 'ineligible') {
+        parsed.reason = `ai_fallback_${result ? 'unresolved' : outcome.status}`;
+        parsed.status = 'manual_review';
+      }
+    }
     if (normalized.unsupported && parsed.status !== 'skipped') {
       parsed.status = 'manual_review';
       parsed.reason = 'unsupported_mime';
@@ -457,6 +614,70 @@ export async function processSyncStep(runtime: GmailRuntime) {
         ? 'Security email omitted'
         : minimize(normalized.subject).slice(0, 200);
       if (parsed.draft) {
+        if (job.retryImportId) {
+          const [priorImport] = await tx
+            .select()
+            .from(importMessages)
+            .where(
+              and(eq(importMessages.userId, job.userId), eq(importMessages.id, job.retryImportId)),
+            );
+          const [priorProposal] = priorImport?.proposalId
+            ? await tx
+                .select()
+                .from(proposals)
+                .where(
+                  and(eq(proposals.userId, job.userId), eq(proposals.id, priorImport.proposalId)),
+                )
+            : [];
+          if (
+            aiRetried &&
+            priorImport?.connectionId === current.id &&
+            priorProposal?.status === 'pending' &&
+            priorProposal.version === 1
+          ) {
+            const action = priorProposal.action as { kind?: string; draft?: typeof parsed.draft };
+            if (action.kind === 'transaction.create' && action.draft) {
+              const [after] = await tx
+                .update(proposals)
+                .set({
+                  action: {
+                    ...action,
+                    draft: {
+                      ...action.draft,
+                      type: action.draft.type ?? parsed.draft.type,
+                      amountCentavos: action.draft.amountCentavos ?? parsed.draft.amountCentavos,
+                      effectiveDate: action.draft.effectiveDate ?? parsed.draft.effectiveDate,
+                    },
+                  },
+                  version: 2,
+                })
+                .where(
+                  and(
+                    eq(proposals.userId, job.userId),
+                    eq(proposals.id, priorProposal.id),
+                    eq(proposals.status, 'pending'),
+                    eq(proposals.version, 1),
+                  ),
+                )
+                .returning();
+              if (after)
+                await audit(
+                  tx,
+                  job.userId,
+                  after.id,
+                  'proposal',
+                  'ai_enrich',
+                  priorProposal,
+                  after,
+                );
+              await tx
+                .update(importMessages)
+                .set({ reason: parsed.reason, parserVersion: PARSER_VERSION })
+                .where(eq(importMessages.id, priorImport.id));
+            }
+          }
+          return nextMessage(job, 'skipped');
+        }
         // A label may contain multiple providers. Account selection is explicit, never inferred from a name.
         const draft = {
           ...parsed.draft,

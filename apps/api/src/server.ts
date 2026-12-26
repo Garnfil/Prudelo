@@ -6,6 +6,7 @@ import { createFoundationRuntime } from './modules/auth/runtime.js';
 import { createGoogleProvider } from './modules/auth/google.js';
 import { createGmailProvider } from './modules/gmail/provider.js';
 import { startSyncWorker } from './modules/gmail/service.js';
+import { createAiRuntime } from './modules/ai/gateway.js';
 
 const google =
   env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
@@ -26,6 +27,17 @@ const runtime =
       )
     : undefined;
 
+if (runtime && env.AI_ENABLED === 'true' && env.OPENAI_API_KEY) {
+  runtime.ai = createAiRuntime(
+    runtime.database,
+    env.OPENAI_API_KEY,
+    env.OPENAI_MODEL,
+    env.AI_MONTHLY_BUDGET_USD,
+    env.AI_INPUT_RATE_USD_PER_MILLION,
+    env.AI_OUTPUT_RATE_USD_PER_MILLION,
+  );
+}
+
 if (runtime && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.TOKEN_ENCRYPTION_KEY) {
   runtime.gmail = {
     database: runtime.database,
@@ -35,6 +47,7 @@ if (runtime && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.TOKEN_ENC
       env.GOOGLE_CLIENT_SECRET,
       env.GOOGLE_GMAIL_REDIRECT_URI,
     ),
+    ...(runtime.ai ? { ai: runtime.ai } : {}),
   };
 }
 const stopWorker = runtime?.gmail ? startSyncWorker(runtime.gmail) : () => {};

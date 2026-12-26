@@ -107,19 +107,12 @@ export async function accountBalances(db: Reader, userId: string) {
   );
 }
 
-export async function budgetFor(db: Reader, userId: string, date?: string) {
-  const [user] = await db.select().from(users).where(eq(users.id, userId));
-  if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in again.');
-  const range = weekRange(date ?? localDate(user.timezone));
-  const [override] = await db
-    .select()
-    .from(weeklyBudgets)
-    .where(and(eq(weeklyBudgets.userId, userId), eq(weeklyBudgets.weekStart, range.weekStart)));
+export async function spendingFor(db: Reader, userId: string, from: string, to: string) {
   const scope = and(
     eq(transactions.userId, userId),
     isNull(transactions.voidedAt),
-    gte(transactions.effectiveDate, range.weekStart),
-    lte(transactions.effectiveDate, range.weekEnd),
+    gte(transactions.effectiveDate, from),
+    lte(transactions.effectiveDate, to),
   );
   const [totals] = await db
     .select({
@@ -141,18 +134,31 @@ export async function budgetFor(db: Reader, userId: string, date?: string) {
     .where(and(scope, ne(transactions.expenseCentavos, 0)))
     .groupBy(categories.name)
     .orderBy(categories.name);
-  const limit = override?.limitCentavos ?? user.weeklyLimitCentavos ?? 0;
-  const spent = safeAmount(totals!.spent);
-  return budgetSchema.parse({
-    ...range,
-    limitCentavos: limit,
-    spentCentavos: spent,
+  return {
+    spentCentavos: safeAmount(totals!.spent),
     incomeCentavos: safeAmount(totals!.income),
-    remainingCentavos: safeAmount(BigInt(limit) - BigInt(spent)),
     categories: grouped.map((row) => ({
       name: row.name,
       expenseCentavos: safeAmount(row.expenseCentavos),
     })),
+  };
+}
+
+export async function budgetFor(db: Reader, userId: string, date?: string) {
+  const [user] = await db.select().from(users).where(eq(users.id, userId));
+  if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in again.');
+  const range = weekRange(date ?? localDate(user.timezone));
+  const [override] = await db
+    .select()
+    .from(weeklyBudgets)
+    .where(and(eq(weeklyBudgets.userId, userId), eq(weeklyBudgets.weekStart, range.weekStart)));
+  const spending = await spendingFor(db, userId, range.weekStart, range.weekEnd);
+  const limit = override?.limitCentavos ?? user.weeklyLimitCentavos ?? 0;
+  return budgetSchema.parse({
+    ...range,
+    ...spending,
+    limitCentavos: limit,
+    remainingCentavos: safeAmount(BigInt(limit) - BigInt(spending.spentCentavos)),
   });
 }
 
@@ -424,6 +430,7 @@ export async function correctTransactionInTx(
 }
 
 export type TransactionFilters = {
+  id?: string | undefined;
   from?: string | undefined;
   to?: string | undefined;
   accountId?: string | undefined;
@@ -439,6 +446,7 @@ export async function transactionList(
   filters: TransactionFilters,
 ) {
   const clauses: SQL[] = [eq(transactions.userId, userId)];
+  if (filters.id) clauses.push(eq(transactions.id, filters.id));
   if (filters.from) clauses.push(gte(transactions.effectiveDate, filters.from));
   if (filters.to) clauses.push(lte(transactions.effectiveDate, filters.to));
   if (filters.accountId)

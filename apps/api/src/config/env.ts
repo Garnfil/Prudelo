@@ -30,6 +30,14 @@ const envSchema = z.object({
   OWNER_EMAIL: z.preprocess((value) => (value === '' ? undefined : value), z.email().optional()),
   OWNER_GOOGLE_SUB: z.string().optional(),
   TRUST_PROXY_COUNT: z.coerce.number().int().min(0).max(1).default(0),
+  OPENAI_API_KEY: z.string().optional(),
+  OPENAI_MODEL: z
+    .preprocess((value) => (value === '' ? 'gpt-5.4-mini' : value), z.literal('gpt-5.4-mini'))
+    .default('gpt-5.4-mini'),
+  AI_ENABLED: z.enum(['true', 'false']).default('false'),
+  AI_MONTHLY_BUDGET_USD: z.coerce.number().int().min(1).max(9).default(5),
+  AI_INPUT_RATE_USD_PER_MILLION: z.coerce.number().positive().max(100).default(0.75),
+  AI_OUTPUT_RATE_USD_PER_MILLION: z.coerce.number().positive().max(100).default(4.5),
 });
 
 const result = envSchema.safeParse(process.env);

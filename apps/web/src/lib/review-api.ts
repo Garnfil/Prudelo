@@ -33,6 +33,9 @@ export async function request(path: string, csrf?: string, body?: unknown, metho
 export async function getProposals(status = 'pending', page = 1) {
   return proposalListSchema.parse(await request(`/proposals?status=${status}&page=${page}`));
 }
+export async function getProposal(id: string) {
+  return proposalSchema.parse(await request(`/proposals/${id}`));
+}
 export async function stageProposal(input: StageProposal, csrf: string) {
   return proposalSchema.parse(await request('/proposals', csrf, input));
 }

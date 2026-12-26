@@ -3,8 +3,9 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { and, eq, sql, desc } from 'drizzle-orm';
 import { gmailSettingsSchema } from '@prudelo/contracts';
-import { users, importMessages, syncJobs } from '../../db/schema.js';
+import { users, importMessages, syncJobs, aiUsage } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
+import { env } from '../../config/env.js';
 import type { FoundationRuntime } from '../auth/runtime.js';
 import {
   requireAuthentication,
@@ -24,6 +25,7 @@ import {
   disconnect,
   connection,
   publicJob,
+  retryAiImport,
 } from './service.js';
 const save = (req: Request) =>
   new Promise<void>((resolve, reject) =>
@@ -49,6 +51,28 @@ export function gmailRoutes(runtime: FoundationRuntime) {
   router.get('/gmail/status', async (req, res) =>
     res.json(await gmailStatus(runtime.database, requireUserId(req), !!runtime.gmail)),
   );
+  router.get('/ai/usage', async (req, res) => {
+    const month = new Date().toISOString().slice(0, 7) + '-01',
+      userId = requireUserId(req);
+    const [row] = await runtime.database.db
+      .select({
+        spentMicros: sql<string>`coalesce(sum(coalesce(${aiUsage.actualMicros}, ${aiUsage.reservedMicros})),0)::text`,
+        uncertain: sql<number>`count(*) filter (where ${aiUsage.actualMicros} is null)::int`,
+      })
+      .from(aiUsage)
+      .where(and(eq(aiUsage.month, month), eq(aiUsage.userId, userId)));
+    const spentMicros = Number(row?.spentMicros ?? 0),
+      allowanceMicros = runtime.ai?.budgetMicros ?? env.AI_MONTHLY_BUDGET_USD * 1_000_000;
+    res.json({
+      enabled: Boolean(runtime.ai),
+      capped: spentMicros >= allowanceMicros,
+      model: runtime.ai?.model ?? null,
+      month,
+      spentMicros,
+      allowanceMicros,
+      uncertainReservations: row?.uncertain ?? 0,
+    });
+  });
   router.post('/gmail/connect', csrf, async (req, res) => {
     const gmail = configured(),
       userId = requireUserId(req);
@@ -158,6 +182,10 @@ export function gmailRoutes(runtime: FoundationRuntime) {
       .limit(50)
       .offset((input.page - 1) * 50);
     res.json({ items: rows, total: Number(count!.total), page: input.page });
+  });
+  router.post('/gmail/imports/:id/ai-retry', csrf, async (req, res) => {
+    const id = z.uuid().parse(req.params.id);
+    res.status(202).json(await retryAiImport(configured(), requireUserId(req), id));
   });
   return router;
 }

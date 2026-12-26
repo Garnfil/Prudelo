@@ -299,64 +299,66 @@ export async function unlinkPayment(
   await audit(tx, userId, obligationId, 'obligation', 'unlink_payment', before, null);
 }
 export async function obligationList(database: Database, userId: string, status = 'all', page = 1) {
-  return database.db.transaction(
-    async (tx) => {
-      const [user] = await tx.select().from(users).where(eq(users.id, userId));
-      if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in again.');
-      const today = localDate(user.timezone);
-      const rows = await tx
-        .select()
-        .from(obligations)
-        .where(eq(obligations.userId, userId))
-        .orderBy(obligations.dueDate, obligations.id);
-      const links = await tx
-        .select({
-          id: obligationPayments.id,
-          obligationId: obligationPayments.obligationId,
-          transactionId: obligationPayments.transactionId,
-          amountCentavos: obligationPayments.amountCentavos,
-          description: transactions.description,
-          effectiveDate: transactions.effectiveDate,
-        })
-        .from(obligationPayments)
-        .innerJoin(
-          transactions,
-          and(
-            eq(transactions.userId, obligationPayments.userId),
-            eq(transactions.id, obligationPayments.transactionId),
-          ),
-        )
-        .where(eq(obligationPayments.userId, userId));
-      const items = rows
-        .map((row) => {
-          const payments = links.filter((link) => link.obligationId === row.id);
-          const paid = payments.reduce((sum, link) => sum + link.amountCentavos, 0);
-          const remaining = row.amountDueCentavos - paid;
-          return obligationSchema.parse({
-            ...row,
-            payments,
-            paidCentavos: paid,
-            remainingCentavos: remaining,
-            status: row.cancelledAt
-              ? 'cancelled'
-              : remaining === 0
-                ? 'paid'
-                : row.dueDate < today
-                  ? 'overdue'
-                  : paid > 0
-                    ? 'partial'
-                    : 'unpaid',
-          });
-        })
-        .filter((row) =>
-          status === 'all' || status === 'upcoming'
-            ? status === 'all' || !['cancelled', 'paid'].includes(row.status)
-            : row.status === status,
-        );
-      return { items: items.slice((page - 1) * 50, page * 50), total: items.length, page };
-    },
-    { isolationLevel: 'repeatable read', accessMode: 'read only' },
-  );
+  return database.db.transaction((tx) => obligationListFor(tx, userId, status, page), {
+    isolationLevel: 'repeatable read',
+    accessMode: 'read only',
+  });
+}
+
+export async function obligationListFor(db: Reader, userId: string, status = 'all', page = 1) {
+  const [user] = await db.select().from(users).where(eq(users.id, userId));
+  if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in again.');
+  const today = localDate(user.timezone);
+  const rows = await db
+    .select()
+    .from(obligations)
+    .where(eq(obligations.userId, userId))
+    .orderBy(obligations.dueDate, obligations.id);
+  const links = await db
+    .select({
+      id: obligationPayments.id,
+      obligationId: obligationPayments.obligationId,
+      transactionId: obligationPayments.transactionId,
+      amountCentavos: obligationPayments.amountCentavos,
+      description: transactions.description,
+      effectiveDate: transactions.effectiveDate,
+    })
+    .from(obligationPayments)
+    .innerJoin(
+      transactions,
+      and(
+        eq(transactions.userId, obligationPayments.userId),
+        eq(transactions.id, obligationPayments.transactionId),
+      ),
+    )
+    .where(eq(obligationPayments.userId, userId));
+  const items = rows
+    .map((row) => {
+      const payments = links.filter((link) => link.obligationId === row.id);
+      const paid = payments.reduce((sum, link) => sum + link.amountCentavos, 0);
+      const remaining = row.amountDueCentavos - paid;
+      return obligationSchema.parse({
+        ...row,
+        payments,
+        paidCentavos: paid,
+        remainingCentavos: remaining,
+        status: row.cancelledAt
+          ? 'cancelled'
+          : remaining === 0
+            ? 'paid'
+            : row.dueDate < today
+              ? 'overdue'
+              : paid > 0
+                ? 'partial'
+                : 'unpaid',
+      });
+    })
+    .filter((row) =>
+      status === 'all' || status === 'upcoming'
+        ? status === 'all' || !['cancelled', 'paid'].includes(row.status)
+        : row.status === status,
+    );
+  return { items: items.slice((page - 1) * 50, page * 50), total: items.length, page };
 }
 export async function paymentCandidates(database: Database, userId: string, q = '', page = 1) {
   const capacity = sql`${transactions.amountCentavos} + ${transactions.feeCentavos}`;

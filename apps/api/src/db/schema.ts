@@ -336,6 +336,7 @@ export const syncJobs = pgTable(
     failed: integer('failed').notNull().default(0),
     runScanned: integer('run_scanned').notNull().default(0),
     retries: integer('retries').notNull().default(0),
+    retryImportId: uuid('retry_import_id'),
     errorCode: varchar('error_code', { length: 40 }),
     leaseId: uuid('lease_id'),
     leaseUntil: timestamp('lease_until', { withTimezone: true }),
@@ -385,4 +386,68 @@ export const importMessages = pgTable(
       foreignColumns: [proposals.userId, proposals.id],
     }),
   ],
+);
+
+// Application-wide monthly reservations. Null usage means the result or cost is unknown;
+// those reservations continue to consume the full amount reserved.
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    requestId: uuid('request_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    purpose: varchar('purpose', { length: 24 }).notNull(),
+    model: varchar('model', { length: 80 }).notNull(),
+    month: date('month').notNull(),
+    reservedMicros: bigint('reserved_micros', { mode: 'number' }).notNull(),
+    actualMicros: bigint('actual_micros', { mode: 'number' }),
+    inputTokens: integer('input_tokens'),
+    outputTokens: integer('output_tokens'),
+    status: varchar('status', { length: 24 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('ai_usage_month').on(t.month), index('ai_usage_owner_month').on(t.userId, t.month)],
+);
+
+export const chatTurns = pgTable(
+  'chat_turns',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    clientRequestId: uuid('client_request_id').notNull(),
+    requestHash: varchar('request_hash', { length: 64 }).notNull(),
+    userText: varchar('user_text', { length: 2000 }).notNull(),
+    assistantText: varchar('assistant_text', { length: 4000 }).notNull(),
+    facts: jsonb('facts'),
+    proposalId: uuid('proposal_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('chat_turn_request').on(t.userId, t.clientRequestId),
+    index('chat_turn_owner_created').on(t.userId, t.createdAt),
+    foreignKey({
+      columns: [t.userId, t.proposalId],
+      foreignColumns: [proposals.userId, proposals.id],
+    }),
+  ],
+);
+
+export const budgetAdvice = pgTable(
+  'budget_advice',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    weekStart: date('week_start').notNull(),
+    fingerprint: varchar('fingerprint', { length: 64 }).notNull(),
+    model: varchar('model', { length: 80 }).notNull(),
+    promptVersion: varchar('prompt_version', { length: 20 }).notNull(),
+    advice: varchar('advice', { length: 3000 }).notNull(),
+    generatedAt: timestamp('generated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex('budget_advice_owner_week').on(t.userId, t.weekStart)],
 );

@@ -8,7 +8,13 @@ import {
 } from '@prudelo/contracts';
 import type { FoundationRuntime } from '../auth/runtime.js';
 import { requireAuthentication, requireUserId, csrfProtection } from '../auth/security.js';
-import { stageProposal, editProposal, approveProposal, proposalList } from './service.js';
+import {
+  stageProposal,
+  editProposal,
+  approveProposal,
+  proposalDetail,
+  proposalList,
+} from './service.js';
 import { AppError } from '../../lib/errors.js';
 
 export function proposalRoutes(runtime: FoundationRuntime) {
@@ -28,6 +34,11 @@ export function proposalRoutes(runtime: FoundationRuntime) {
       .strict()
       .parse(req.query);
     res.json(await proposalList(runtime.database, requireUserId(req), input.status, input.page));
+  });
+  router.get('/proposals/:id', async (req, res) => {
+    res.json(
+      await proposalDetail(runtime.database, requireUserId(req), z.uuid().parse(req.params.id)),
+    );
   });
   router.post('/proposals', csrf, async (req, res) =>
     res
