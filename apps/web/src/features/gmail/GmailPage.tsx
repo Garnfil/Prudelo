@@ -381,7 +381,11 @@ export function GmailPage({ me }: { me: MeResponse }) {
                   {item.status.replaceAll('_', ' ').toUpperCase()}
                 </span>
                 <h3>{item.subject || 'Email omitted'}</h3>
-                <p className={styles.muted}>{reasons[item.reason] ?? item.reason}</p>
+                <p className={styles.muted}>
+                  {item.reason.startsWith('ai_fallback_') &&
+                    'Unsupported or incomplete email format. '}
+                  {reasons[item.reason] ?? item.reason}
+                </p>
                 {item.proposalId && <NavLink to="/review">Review imported details →</NavLink>}
                 {item.proposalId &&
                   [

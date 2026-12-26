@@ -55,6 +55,7 @@ The budget screen accepts a date within the chosen week. Weeks use the owner's t
 - Each financial mutation locks the owner's row and performs validations and writes in one PostgreSQL transaction.
 - Creation requires a client-generated UUID request key. Repeating the same request returns the existing record; changing its payload under the same key returns a conflict.
 - Corrections and voids require the version displayed by the client. Stale or already voided records return a conflict.
+- A voided transaction can be permanently deleted from the explicit Voided history filter using its expected version. This removes the transaction, its account movements, and transaction audit entries. Deletion is blocked while any transaction or obligation payment still references it; void and delete linked refunds first. Review, email, and chat records are separate and remain. Creation request ID deduplication only applies while its transaction record is retained.
 - Correction replaces the record's movements atomically. Void removes its active movements and excludes it from summary calculations while retaining the transaction.
 - Audit entries retain before/after snapshots for transaction, account, category, and weekly-limit mutations. The UI shows transaction versions and voided history; a detailed audit viewer is not included.
 - Financial reads use repeatable-read snapshots. SQL aggregates use PostgreSQL integers, with explicit safe-integer conversion; unsupported totals cause errors rather than rounded results.
@@ -70,6 +71,7 @@ The budget screen accepts a date within the chosen week. Weeks use the owner's t
 | POST /api/transactions                          | Post a manual record with clientRequestId                                                                       |
 | PATCH /api/transactions/:id                     | Full financial-field correction with expectedVersion                                                            |
 | POST /api/transactions/:id/void                 | Void using expectedVersion                                                                                      |
+| DELETE /api/transactions/:id                    | Permanently delete a voided transaction using expectedVersion; removes transaction audit history                |
 | POST /api/accounts; PATCH /api/accounts/:id     | Add/correct opening account details                                                                             |
 | POST /api/categories; PATCH /api/categories/:id | Add/rename a category                                                                                           |
 | PATCH /api/budget                               | Set weekStart (Monday) and limitCentavos                                                                        |

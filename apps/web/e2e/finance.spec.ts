@@ -60,7 +60,9 @@ test('manual transfer, retry, correction, void, categories, and weekly limit wor
   };
   let record: Transaction | null = null,
     rejectFirst = true,
-    requestId = '';
+    requestId = '',
+    rejectDeleteFirst = true,
+    deleteCalls = 0;
   function updateDisplay() {
     const posted = record?.status === 'posted' ? record : null;
     state.accounts[0]!.balanceCentavos =
@@ -95,10 +97,17 @@ test('manual transfer, retry, correction, void, categories, and weekly limit wor
     const request = route.request(),
       path = new URL(request.url()).pathname;
     if (request.method() === 'GET') {
+      const showVoided = new URL(request.url()).searchParams.get('status') === 'voided';
       await route.fulfill({
         json: {
-          items: record?.status === 'posted' ? [record] : [],
-          total: record?.status === 'posted' ? 1 : 0,
+          items:
+            record && (showVoided ? record.status === 'voided' : record.status === 'posted')
+              ? [record]
+              : [],
+          total:
+            record && (showVoided ? record.status === 'voided' : record.status === 'posted')
+              ? 1
+              : 0,
           page: 1,
           pageSize: 50,
         },
@@ -107,6 +116,21 @@ test('manual transfer, retry, correction, void, categories, and weekly limit wor
     }
     expect(request.headers()['x-csrf-token']).toBe(me.csrfToken);
     const body = request.postDataJSON();
+    if (request.method() === 'DELETE') {
+      expect(body.expectedVersion).toBe(record!.version);
+      deleteCalls += 1;
+      if (rejectDeleteFirst) {
+        rejectDeleteFirst = false;
+        await route.fulfill({
+          status: 409,
+          json: { error: { code: 'TRANSACTION_CONFLICT', message: 'Refresh the voided list.' } },
+        });
+        return;
+      }
+      record = null;
+      await route.fulfill({ status: 204 });
+      return;
+    }
     if (path.endsWith('/void')) {
       record = { ...record!, status: 'voided', version: record!.version + 1 };
       updateDisplay();
@@ -186,19 +210,34 @@ test('manual transfer, retry, correction, void, categories, and weekly limit wor
   await expect(page.getByRole('region', { name: 'Weekly budget summary' })).toContainText(
     '-₱10.00',
   );
-  await page.getByRole('link', { name: 'Transactions', exact: true }).click();
+  await page.getByRole('link', { name: 'Activity', exact: true }).click();
   await page.getByRole('button', { name: 'Edit record', exact: true }).click();
   await page.getByLabel('Principal / transfer amount (₱)', { exact: true }).fill('1200.00');
   await page.getByLabel('Fees / interest (₱)', { exact: true }).fill('15.00');
   await page.getByRole('button', { name: 'Save correction', exact: true }).click();
   await expect(page.getByText('Version 2', { exact: true })).toBeVisible();
+  await page.getByText('More', { exact: true }).click();
   await page.getByRole('link', { name: 'Accounts', exact: true }).click();
   await expect(page.getByText('₱8,785.00', { exact: true })).toBeVisible();
   await expect(page.getByText('₱3,200.00', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Transactions', exact: true }).click();
+  await page.getByRole('link', { name: 'Activity', exact: true }).click();
   await page.getByRole('button', { name: 'Void record', exact: true }).click();
   await page.getByRole('button', { name: 'Confirm void', exact: true }).click();
   await expect(page.getByText('No matching transactions.', { exact: false })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('voided');
+  await expect(
+    page.getByRole('heading', { name: 'Move money to GCash', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Permanently delete record', exact: true }).click();
+  await expect(page.getByText(/erases its transaction and audit history/)).toBeVisible();
+  await page.getByRole('button', { name: 'Keep record', exact: true }).click();
+  expect(deleteCalls).toBe(0);
+  await page.getByRole('button', { name: 'Permanently delete record', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm permanent delete', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Refresh the voided list.');
+  await page.getByRole('button', { name: 'Confirm permanent delete', exact: true }).click();
+  await expect(page.getByText('No matching transactions.', { exact: false })).toBeVisible();
+  expect(deleteCalls).toBe(2);
   await page.getByText('Manage categories', { exact: true }).click();
   await page.getByLabel('Category name', { exact: true }).fill('Personal projects');
   await page.getByRole('button', { name: 'Save category', exact: true }).click();

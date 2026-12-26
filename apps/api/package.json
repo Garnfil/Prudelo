@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "tsx --test test/foundation.test.ts test/finance.test.ts test/review.test.ts test/gmail.test.ts test/ai.test.ts test/chat.test.ts test/budget-advice.test.ts",
+    "test": "tsx --test test/foundation.test.ts test/finance.test.ts test/review.test.ts test/gmail.test.ts test/ai.test.ts test/chat.test.ts test/budget-advice.test.ts test/settings.test.ts",
     "ai:benchmark": "tsx test/ai-benchmark.ts",
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",

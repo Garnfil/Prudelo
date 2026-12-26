@@ -69,6 +69,8 @@ test('chat preserves recoverable drafts and opens staged proposals in the confir
     result: null as { transactionId: string } | null,
   };
   let failOnce = true;
+  let savedTurns: Array<Record<string, unknown>> = [];
+  let submittedContext: string[] | undefined;
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url()),
       path = url.pathname.replace('/api', ''),
@@ -94,8 +96,10 @@ test('chat preserves recoverable drafts and opens staged proposals in the confir
     }
     if (path === `/proposals/${proposalId}`) return route.fulfill({ json: proposal });
     if (path === '/chat/messages' && method === 'GET')
-      return route.fulfill({ json: { items: [] } });
+      return route.fulfill({ json: { items: savedTurns } });
     if (path === '/chat/messages' && method === 'POST') {
+      submittedContext = (route.request().postDataJSON() as { contextTurnIds?: string[] })
+        .contextTurnIds;
       if (failOnce) {
         failOnce = false;
         return route.fulfill({
@@ -103,17 +107,19 @@ test('chat preserves recoverable drafts and opens staged proposals in the confir
           json: { error: { code: 'AI_UNAVAILABLE', message: 'AI is temporarily unavailable.' } },
         });
       }
+      const turn = {
+        id: randomUUID(),
+        userText: 'I spent ₱100 today from GCash',
+        assistantText:
+          'I staged a proposal for your review. It has no effect on your finances until you approve it.',
+        proposalId,
+        facts: { budget },
+        createdAt: new Date().toISOString(),
+      };
+      savedTurns = [turn];
       return route.fulfill({
         status: 201,
-        json: {
-          id: randomUUID(),
-          userText: 'I spent ₱100 today from GCash',
-          assistantText:
-            'I staged a proposal for your review. It has no effect on your finances until you approve it.',
-          proposalId,
-          facts: { budget },
-          createdAt: new Date().toISOString(),
-        },
+        json: turn,
       });
     }
     return route.fulfill({ status: 200, json: {} });
@@ -132,4 +138,15 @@ test('chat preserves recoverable drafts and opens staged proposals in the confir
   await page.getByRole('button', { name: 'Review proposed change' }).click();
   await expect(page.getByRole('status')).toContainText('Approved.');
   await expect(page.getByRole('link', { name: 'Open transactions →' })).toBeVisible();
+  expect(submittedContext).toEqual([]);
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await expect(page.getByText('Your money, in context.')).toBeVisible();
+  await page.getByRole('button', { name: 'History' }).click();
+  await expect(page.getByText('I spent ₱100 today from GCash')).toBeVisible();
+  await page.getByRole('button', { name: 'Return to chat' }).click();
+  await expect(page.getByText('Your money, in context.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Your money, in context.')).toBeVisible();
+  await page.getByRole('button', { name: 'History' }).click();
+  await expect(page.getByText('I spent ₱100 today from GCash')).toBeVisible();
 });

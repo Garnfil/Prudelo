@@ -16,7 +16,9 @@ services:
       retries: 10
 
   api:
-    build: .
+    build:
+      context: .
+      target: development
     command: npm run dev -w @prudelo/api
     environment:
       NODE_ENV: development
@@ -58,7 +60,9 @@ services:
       retries: 5
 
   web:
-    build: .
+    build:
+      context: .
+      target: development
     command: npm run dev -w @prudelo/web -- --host 0.0.0.0
     environment:
       API_PROXY_TARGET: http://api:3001

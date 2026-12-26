@@ -2,12 +2,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { localDate, weekRange } from '@prudelo/contracts';
 import type { ProposalAction } from '@prudelo/contracts';
 import { Router } from 'express';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { ResponseInput } from 'openai/resources/responses/responses';
 import { z } from 'zod';
 import type { FoundationRuntime } from '../auth/runtime.js';
 import { csrfProtection, requireAuthentication, requireUserId } from '../auth/security.js';
-import { chatTurns, users } from '../../db/schema.js';
+import { chatRequestTombstones, chatTurns, users } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
 import { runReservedResponse } from '../ai/gateway.js';
 import { hasFigures, promptJson, redactPromptText } from '../ai/prompt-data.js';
@@ -24,7 +24,11 @@ import {
 import { chatTools, previousTransactions, readChatTool, type ChatFacts } from './tools.js';
 
 const messageInput = z
-  .object({ clientRequestId: z.uuid(), text: z.string().trim().min(1).max(2000) })
+  .object({
+    clientRequestId: z.uuid(),
+    text: z.string().trim().min(1).max(2000),
+    contextTurnIds: z.array(z.uuid()).max(4).optional(),
+  })
   .strict();
 const contextTurns = 4;
 const maxRounds = 4;
@@ -75,6 +79,7 @@ async function answerChat(
   runtime: FoundationRuntime,
   userId: string,
   text: string,
+  contextTurnIds?: string[],
 ): Promise<Answer> {
   const ai = runtime.ai;
   if (!ai)
@@ -95,7 +100,12 @@ async function answerChat(
   const turns = await db
     .select()
     .from(chatTurns)
-    .where(eq(chatTurns.userId, userId))
+    .where(
+      and(
+        eq(chatTurns.userId, userId),
+        contextTurnIds === undefined ? undefined : inArray(chatTurns.id, contextTurnIds),
+      ),
+    )
     .orderBy(desc(chatTurns.createdAt), desc(chatTurns.id))
     .limit(contextTurns);
   const now = new Date();
@@ -278,9 +288,33 @@ export function chatRoutes(runtime: FoundationRuntime) {
   });
 
   router.post('/chat/messages', csrf, async (req, res) => {
-    const { clientRequestId, text } = messageInput.parse(req.body);
+    const { clientRequestId, text, contextTurnIds } = messageInput.parse(req.body);
     const userId = requireUserId(req);
-    const hash = createHash('sha256').update(text).digest('hex');
+    const hash = createHash('sha256')
+      .update(contextTurnIds === undefined ? text : `${text}\0${JSON.stringify(contextTurnIds)}`)
+      .digest('hex');
+    const [tombstone] = await db
+      .select()
+      .from(chatRequestTombstones)
+      .where(
+        and(
+          eq(chatRequestTombstones.userId, userId),
+          eq(chatRequestTombstones.clientRequestId, clientRequestId),
+        ),
+      );
+    if (tombstone) {
+      if (tombstone.requestHash !== hash)
+        throw new AppError(
+          409,
+          'IDEMPOTENCY_CONFLICT',
+          'This request ID was already used for a different message.',
+        );
+      throw new AppError(
+        410,
+        'CHAT_REQUEST_CLEARED',
+        'This chat request was cleared and cannot be replayed.',
+      );
+    }
     const replay = await findTurn(db, userId, clientRequestId, hash);
     if (replay) return res.json({ ...publicTurn(replay), replayed: true });
 
@@ -302,10 +336,22 @@ export function chatRoutes(runtime: FoundationRuntime) {
     }
 
     const work = (async () => {
+      const [owner] = await db
+        .select({ chatGeneration: users.chatGeneration })
+        .from(users)
+        .where(eq(users.id, userId));
+      if (!owner) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in again to continue.');
+      const generation = owner.chatGeneration;
       const safeText = redactPromptText(text);
-      const answer = await answerChat(runtime, userId, safeText);
+      const answer = await answerChat(runtime, userId, safeText, contextTurnIds);
       return db.transaction(async (tx) => {
         await ownerLock(tx, userId);
+        const [currentOwner] = await tx
+          .select({ chatGeneration: users.chatGeneration })
+          .from(users)
+          .where(eq(users.id, userId));
+        if (!currentOwner || generation !== currentOwner.chatGeneration)
+          throw new AppError(409, 'CHAT_CLEARED', 'Chat history was cleared. Start a new message.');
         const existing = await findTurn(tx, userId, clientRequestId, hash);
         if (existing) return { turn: existing, replayed: true };
 

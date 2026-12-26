@@ -9,7 +9,7 @@ const LoginPage = lazy(() =>
 );
 
 const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/chat" replace /> },
+  { path: '/', element: <Navigate to="/budget" replace /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/chat', element: <Workspace /> },
   { path: '/accounts', element: <Workspace /> },
@@ -24,7 +24,7 @@ const router = createBrowserRouter([
     element: (
       <main>
         <h1>Page not found</h1>
-        <a href="/chat">Return to Prudelo</a>
+        <a href="/budget">Return to Prudelo</a>
       </main>
     ),
   },

@@ -25,6 +25,7 @@ export function TransactionForm({
   existing,
   expenses,
   onDone,
+  onCancel,
   initialDraft,
   onSaveDraft,
   extra,
@@ -34,6 +35,7 @@ export function TransactionForm({
   existing: Transaction | null;
   expenses: Transaction[];
   onDone: () => void;
+  onCancel?: (() => void) | undefined;
   initialDraft?: TransactionDraft | undefined;
   onSaveDraft?: ((input: TransactionInput) => Promise<void>) | undefined;
   extra?: ReactNode;
@@ -336,7 +338,7 @@ export function TransactionForm({
                     ? 'Save correction'
                     : 'Save transaction'}
             </button>
-            <button className={styles.secondary} type="button" onClick={onDone}>
+            <button className={styles.secondary} type="button" onClick={onCancel ?? onDone}>
               Cancel
             </button>
           </div>

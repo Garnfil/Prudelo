@@ -429,6 +429,60 @@ export async function correctTransactionInTx(
   return publicTransaction(after!);
 }
 
+export async function deleteVoidedTransaction(
+  database: Database,
+  userId: string,
+  id: string,
+  version: number,
+) {
+  return database.db.transaction(async (tx) => {
+    await ownerLock(tx, userId);
+    const [record] = await tx.select().from(transactions).where(ownerTransaction(userId, id));
+    if (!record) throw new AppError(404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');
+    if (record.version !== version || !record.voidedAt)
+      throw new AppError(
+        409,
+        'TRANSACTION_CONFLICT',
+        'This transaction changed. Refresh the voided transaction list before deleting it.',
+      );
+    const [refund] = await tx
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(and(eq(transactions.userId, userId), eq(transactions.refundOfId, id)))
+      .limit(1);
+    if (refund)
+      throw new AppError(
+        409,
+        'LINKED_REFUNDS',
+        'Void and delete the linked refunds first, then delete this record.',
+      );
+    const [payment] = await tx
+      .select({ id: obligationPayments.id })
+      .from(obligationPayments)
+      .where(and(eq(obligationPayments.userId, userId), eq(obligationPayments.transactionId, id)))
+      .limit(1);
+    if (payment)
+      throw new AppError(
+        409,
+        'LINKED_PAYMENTS',
+        'Unlink obligation payments before permanently deleting this record.',
+      );
+    await tx
+      .delete(accountMovements)
+      .where(and(eq(accountMovements.userId, userId), eq(accountMovements.transactionId, id)));
+    await tx
+      .delete(auditEntries)
+      .where(
+        and(
+          eq(auditEntries.userId, userId),
+          eq(auditEntries.entityId, id),
+          eq(auditEntries.entityType, 'transaction'),
+        ),
+      );
+    await tx.delete(transactions).where(ownerTransaction(userId, id));
+  });
+}
+
 export type TransactionFilters = {
   id?: string | undefined;
   from?: string | undefined;

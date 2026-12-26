@@ -5,6 +5,7 @@ import { createDatabase } from './db/client.js';
 import { createFoundationRuntime } from './modules/auth/runtime.js';
 import { createGoogleProvider } from './modules/auth/google.js';
 import { createGmailProvider } from './modules/gmail/provider.js';
+import { startRetentionCleanup } from './modules/settings/routes.js';
 import { startSyncWorker } from './modules/gmail/service.js';
 import { createAiRuntime } from './modules/ai/gateway.js';
 
@@ -51,12 +52,14 @@ if (runtime && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.TOKEN_ENC
   };
 }
 const stopWorker = runtime?.gmail ? startSyncWorker(runtime.gmail) : () => {};
+const stopRetentionCleanup = runtime ? startRetentionCleanup(runtime.database) : () => {};
 const server = createApp(runtime).listen(env.API_PORT, env.API_HOST, () => {
   logger.info({ host: env.API_HOST, port: env.API_PORT }, 'Prudelo API listening');
 });
 
 server.on('error', () => {
   stopWorker();
+  stopRetentionCleanup();
   logger.error('Could not start Prudelo API. Check the host and port.');
   void (runtime?.close() ?? Promise.resolve()).finally(() => {
     process.exitCode = 1;

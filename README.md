@@ -12,12 +12,13 @@ Read these documents in order before implementing:
 4. [Phased implementation and verification plan](docs/IMPLEMENTATION.md)
 5. [Implemented manual finance rules and API](docs/MANUAL_FINANCE.md)
 6. [Implemented review and obligation rules and API](docs/REVIEW_AND_OBLIGATIONS.md)
+7. [Personal release operations, backups, and recovery](docs/OPERATIONS.md)
 
 ## Status
 
-Phases 1–3 cover sign-in, manual finance, Review, and obligations. Phase 4 adds selected-label Gmail import and the supplied MariBank and BPI formats. Phase 5 adds opt-in AI extraction and usage controls. Phase 6 adds conversational finance, transaction proposals in Chat, and on-demand weekly budget advice. Imports and chat proposals enter the same review flow before affecting the ledger. The live Gmail smoke check, OpenAI project limit setup, and live extraction benchmark remain pending. Google sign-in must be configured locally before use. Real Google exchange and creation of an authenticated PostgreSQL session were verified on November 22, 2026. Browser-refresh confirmation remains pending.
+Phases 1–3 cover sign-in, manual finance, Review, and obligations. Phase 4 adds selected-label Gmail import and the supplied MariBank and BPI formats. Phase 5 adds opt-in AI extraction and usage controls. Phase 6 adds conversational finance, transaction proposals in Chat, and on-demand weekly budget advice. Phase 7 adds workspace export, deletion, retention controls, and manual encrypted backup and recovery. The owner’s weekly workflow, live Gmail smoke check, OpenAI project spending check, and live extraction benchmark remain pending. Google sign-in must be configured locally before use. Real Google exchange and creation of an authenticated PostgreSQL session were verified on November 22, 2026. Browser-refresh confirmation remains pending.
 
-The product decisions in PROJECT.md were agreed with the owner. Architecture choices are the implementation baseline. Transactions, Accounts, Budget, Review, Obligations, and Gmail import settings are available after setup. Gmail import requires separate authorization and a selected label. The AI composer remains disabled until its feature exists.
+The product decisions in PROJECT.md were agreed with the owner. Architecture choices are the implementation baseline. Transactions, Accounts, Budget, Review, Obligations, and Gmail import settings are available after setup. Gmail import requires separate authorization and a selected label. Chat and budget advice require AI configuration. Imports and chat proposals enter the same review flow before affecting the ledger.
 
 ## Directory structure
 
@@ -90,7 +91,7 @@ npm run build
 npm test
 ```
 
-Use npm run format to apply formatting. The frontend builds to apps/web/dist; the API builds to apps/api/dist. Build the whole workspace before starting the compiled API with npm run start -w @prudelo/api. The API currently serves JSON only; compiled frontend hosting is deferred.
+Use npm run format to apply formatting. The frontend builds to apps/web/dist and the API builds to apps/api/dist. Build the whole workspace before starting the compiled API with npm run start -w @prudelo/api. In production, Express also serves the compiled frontend. See [Deploy Prudelo on Railway](docs/RAILWAY.md).
 
 The API integration tests need PostgreSQL and a role with CREATEDB. They create a uniquely named disposable prudelo_test_* database, apply real migrations, then remove only that database. They use TEST_DATABASE_URL when provided, otherwise a localhost DATABASE_URL. Google exchange is mocked in tests; no live Google or OpenAI requests occur.
 
@@ -207,4 +208,4 @@ No live Google or OpenAI API calls were made. Phase 2 proceeds under explicit ow
 - Never fabricate provider email formats, API credentials, live financial data, or completed verification.
 - Keep unresolved imports editable; do not invent missing financial facts.
 - Recheck provider documentation, model availability, pricing, and OAuth requirements before integrating live services.
-- Phases 1–4 are implemented. The Phase 4 live Gmail smoke check and Phase 1 browser-refresh confirmation remain pending. Phases 5–7 remain future work.
+- See [the phase checklist](docs/IMPLEMENTATION.md) for live acceptance checks that remain open.

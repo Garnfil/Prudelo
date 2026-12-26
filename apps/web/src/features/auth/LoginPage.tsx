@@ -16,7 +16,7 @@ const errors: Record<string, string> = {
 export function LoginPage() {
   const [params] = useSearchParams();
   const query = useQuery({ queryKey: ['me'], queryFn: ({ signal }) => getMe(signal) });
-  if (query.data?.authenticated) return <Navigate to="/chat" replace />;
+  if (query.data?.authenticated) return <Navigate to="/budget" replace />;
   const loginError = errors[params.get('error') ?? ''];
   return (
     <main className={styles.page}>

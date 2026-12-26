@@ -28,10 +28,21 @@ export const users = pgTable(
     importStartDate: date('import_start_date'),
     weeklyLimitCentavos: bigint('weekly_limit_centavos', { mode: 'number' }),
     setupCompletedAt: timestamp('setup_completed_at', { withTimezone: true }),
+    chatRetentionDays: integer('chat_retention_days'),
+    excerptRetentionDays: integer('excerpt_retention_days'),
+    chatGeneration: integer('chat_generation').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     check('weekly_limit_valid', sql`${table.weeklyLimitCentavos} BETWEEN 0 AND 9000000000000`),
+    check(
+      'chat_retention_valid',
+      sql`${table.chatRetentionDays} IS NULL OR ${table.chatRetentionDays} BETWEEN 1 AND 3650`,
+    ),
+    check(
+      'excerpt_retention_valid',
+      sql`${table.excerptRetentionDays} IS NULL OR ${table.excerptRetentionDays} BETWEEN 1 AND 3650`,
+    ),
   ],
 );
 
@@ -297,7 +308,7 @@ export const gmailConnections = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     userId: uuid('user_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+      .references(() => users.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
     encryptedRefreshToken: text('encrypted_refresh_token'),
     status: varchar('status', { length: 20 }).notNull().default('disconnected'),
     generation: integer('generation').notNull().default(1),
@@ -397,7 +408,7 @@ export const aiUsage = pgTable(
     requestId: uuid('request_id').notNull().unique(),
     userId: uuid('user_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+      .references(() => users.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
     purpose: varchar('purpose', { length: 24 }).notNull(),
     model: varchar('model', { length: 80 }).notNull(),
     month: date('month').notNull(),
@@ -434,6 +445,19 @@ export const chatTurns = pgTable(
       foreignColumns: [proposals.userId, proposals.id],
     }),
   ],
+);
+
+export const chatRequestTombstones = pgTable(
+  'chat_request_tombstones',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    clientRequestId: uuid('client_request_id').notNull(),
+    requestHash: varchar('request_hash', { length: 64 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex('chat_request_tombstone_owner_request').on(t.userId, t.clientRequestId)],
 );
 
 export const budgetAdvice = pgTable(

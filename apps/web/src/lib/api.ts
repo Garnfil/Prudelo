@@ -105,6 +105,9 @@ export async function voidTransaction(id: string, expectedVersion: number, csrf:
     await mutate(`/api/transactions/${id}/void`, 'POST', { expectedVersion }, csrf),
   );
 }
+export async function deleteVoidedTransaction(id: string, expectedVersion: number, csrf: string) {
+  await mutate(`/api/transactions/${id}`, 'DELETE', { expectedVersion }, csrf);
+}
 export async function saveAccount(input: AccountMutation, csrf: string, id?: string) {
   return financeResponseSchema.parse(
     await mutate(id ? `/api/accounts/${id}` : '/api/accounts', id ? 'PATCH' : 'POST', input, csrf),

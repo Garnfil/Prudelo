@@ -161,6 +161,63 @@ test('chat requires authentication and CSRF and returns the shared AI cap as a r
   assert.equal(capped.status, 429);
 });
 
+test('chat uses explicit active turn context, keeps legacy context, and binds retries to context', async (t) => {
+  const inputs: string[] = [];
+  const fixture = await createFixture(undefined, (database) =>
+    createAiRuntime(database, 'fixture-key', 'gpt-5.4-mini', 10, 0.75, 4.5, async (_url, init) => {
+      inputs.push(String(init?.body));
+      return Response.json(response([say('I can help with that.')]));
+    }),
+  );
+  t.after(() => fixture.close());
+  const { request } = fixture;
+  const first = await request('/chat/messages', {
+    clientRequestId: randomUUID(),
+    text: 'First saved message',
+  });
+  const firstId = ((await first.json()) as { id: string }).id;
+  assert.equal(first.status, 201);
+
+  const freshId = randomUUID();
+  const fresh = await request('/chat/messages', {
+    clientRequestId: freshId,
+    text: 'A fresh question',
+    contextTurnIds: [],
+  });
+  assert.equal(fresh.status, 201);
+  assert.equal(inputs.at(-1)!.includes('First saved message'), false);
+
+  const legacy = await request('/chat/messages', {
+    clientRequestId: randomUUID(),
+    text: 'A legacy followup',
+  });
+  assert.equal(legacy.status, 201);
+  assert.equal(inputs.at(-1)!.includes('First saved message'), true);
+
+  const selectedId = randomUUID();
+  const selectedBody = {
+    clientRequestId: selectedId,
+    text: 'Continue that topic',
+    contextTurnIds: [firstId],
+  };
+  const selected = await request('/chat/messages', selectedBody);
+  assert.equal(selected.status, 201);
+  assert.equal(inputs.at(-1)!.includes('First saved message'), true);
+  assert.equal(inputs.at(-1)!.includes('A legacy followup'), false);
+  assert.equal((await request('/chat/messages', selectedBody)).status, 200);
+  assert.equal(
+    (await request('/chat/messages', { ...selectedBody, contextTurnIds: [] })).status,
+    409,
+  );
+
+  const invalid = await request('/chat/messages', {
+    clientRequestId: randomUUID(),
+    text: 'Invalid context',
+    contextTurnIds: [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()],
+  });
+  assert.equal(invalid.status, 400);
+});
+
 test('chat reads deterministic window totals, stages versioned corrections, and approval retries post once', async (t) => {
   const date = localDate('Asia/Manila');
   let requestIndex = 0;

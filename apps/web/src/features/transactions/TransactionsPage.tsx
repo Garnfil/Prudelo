@@ -1,9 +1,15 @@
 import { useState } from 'react';
+import { Ban, FilePenLine, Pencil, Trash2 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { Finance, MeResponse, Transaction } from '@prudelo/contracts';
 import { transactionTypes } from '@prudelo/contracts';
-import { getTransactions, saveCategory, voidTransaction } from '../../lib/api';
+import {
+  deleteVoidedTransaction,
+  getTransactions,
+  saveCategory,
+  voidTransaction,
+} from '../../lib/api';
 import { TransactionForm } from './TransactionForm';
 import { stageProposal } from '../../lib/review-api';
 import { money, typeLabels } from '../../lib/finance';
@@ -27,6 +33,7 @@ export function TransactionsPage({ finance, me }: { finance: Finance; me: MeResp
     reviewKey?: string;
   } | null>(null);
   const [voiding, setVoiding] = useState<Transaction | null>(null);
+  const [deleting, setDeleting] = useState<Transaction | null>(null);
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['transactions', filters, linkedRecord],
@@ -42,8 +49,29 @@ export function TransactionsPage({ finance, me }: { finance: Finance; me: MeResp
       ]);
     },
   });
-  const change = (key: keyof typeof filters, value: string) =>
+  const deleteMutation = useMutation({
+    mutationFn: (record: Transaction) =>
+      deleteVoidedTransaction(record.id, record.version, me.csrfToken!),
+    onSuccess: async (_result, record) => {
+      setDeleting(null);
+      if (
+        filters.status === 'voided' &&
+        !linkedRecord &&
+        query.data?.items.length === 1 &&
+        query.data.items[0]?.id === record.id &&
+        query.data.page > 1
+      )
+        change('page', String(query.data.page - 1));
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['transactions'] }),
+        client.invalidateQueries({ queryKey: ['finance'] }),
+      ]);
+    },
+  });
+  const change = (key: keyof typeof filters, value: string) => {
+    setDeleting(null);
     setFilters({ ...filters, [key]: value, ...(key === 'page' ? {} : { page: '1' }) });
+  };
   return (
     <>
       <div className={styles.title}>
@@ -93,7 +121,14 @@ export function TransactionsPage({ finance, me }: { finance: Finance; me: MeResp
         />
       )}
       {linkedRecord ? (
-        <button className={styles.secondary} type="button" onClick={() => setSearchParams({})}>
+        <button
+          className={styles.secondary}
+          type="button"
+          onClick={() => {
+            setDeleting(null);
+            setSearchParams({});
+          }}
+        >
           Show all transactions
         </button>
       ) : (
@@ -171,19 +206,25 @@ export function TransactionsPage({ finance, me }: { finance: Finance; me: MeResp
           {query.error.message}
         </p>
       ) : (
-        <section className={styles.list} aria-label="Transaction history">
+        <section className={`${styles.list} ${styles.history}`} aria-label="Transaction history">
           {!query.data.items.length && (
             <p className={styles.empty}>
               No matching transactions. Add a record or adjust the filters.
             </p>
           )}
           {query.data.items.map((record) => (
-            <article className={styles.transaction} key={record.id}>
-              <div className={styles.transactionHead}>
+            <article className={`${styles.transaction} ${styles.historyRow}`} key={record.id}>
+              <div className={styles.historyContent}>
                 <div>
                   <span className={styles.meta}>
                     {record.effectiveDate} · {typeLabels[record.type]}
                     {record.status === 'voided' ? ' · Voided' : ''}
+                    {record.status === 'posted' && (
+                      <>
+                        {' '}
+                        · <span>Version {record.version}</span>
+                      </>
+                    )}
                   </span>
                   <h2>{record.description}</h2>
                   <p className={styles.muted}>
@@ -202,38 +243,57 @@ export function TransactionsPage({ finance, me }: { finance: Finance; me: MeResp
                     <span>Fees / interest {money(record.feeCentavos)}</span>
                   )}
                 </div>
+                {record.status === 'posted' && (
+                  <div className={styles.recordActions}>
+                    <button
+                      aria-label="Edit record"
+                      title="Edit record"
+                      onClick={() => {
+                        setEditor({ transaction: record });
+                        window.scrollTo({ top: 0, behavior: 'instant' });
+                      }}
+                    >
+                      <Pencil size={17} aria-hidden="true" />
+                    </button>
+                    <button
+                      aria-label="Propose correction"
+                      title="Propose correction"
+                      onClick={() =>
+                        setEditor({ transaction: record, reviewKey: crypto.randomUUID() })
+                      }
+                    >
+                      <FilePenLine size={17} aria-hidden="true" />
+                    </button>
+                    <button
+                      className={styles.voidAction}
+                      aria-label="Void record"
+                      title="Void record"
+                      onClick={() => {
+                        setVoiding(record);
+                        voidMutation.reset();
+                      }}
+                    >
+                      <Ban size={17} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+                {record.status === 'voided' && filters.status === 'voided' && !linkedRecord && (
+                  <div className={styles.recordActions}>
+                    <button
+                      className={styles.voidAction}
+                      aria-label="Permanently delete record"
+                      title="Permanently delete record"
+                      disabled={deleteMutation.isPending}
+                      onClick={() => {
+                        setDeleting(record);
+                        deleteMutation.reset();
+                      }}
+                    >
+                      <Trash2 size={17} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
               </div>
-              {record.status === 'posted' && (
-                <div className={styles.actions}>
-                  <button
-                    className={styles.textButton}
-                    onClick={() => {
-                      setEditor({ transaction: record });
-                      window.scrollTo({ top: 0, behavior: 'instant' });
-                    }}
-                  >
-                    Edit record
-                  </button>
-                  <button
-                    className={styles.textButton}
-                    onClick={() => {
-                      setVoiding(record);
-                      voidMutation.reset();
-                    }}
-                  >
-                    Void record
-                  </button>
-                  <button
-                    className={styles.textButton}
-                    onClick={() =>
-                      setEditor({ transaction: record, reviewKey: crypto.randomUUID() })
-                    }
-                  >
-                    Propose correction
-                  </button>
-                  <span className={styles.meta}>Version {record.version}</span>
-                </div>
-              )}
               {voiding?.id === record.id && (
                 <div className={styles.notice}>
                   <p>
@@ -255,6 +315,39 @@ export function TransactionsPage({ finance, me }: { finance: Finance; me: MeResp
                   {voidMutation.error && (
                     <p role="alert" className={styles.error}>
                       {voidMutation.error.message}
+                    </p>
+                  )}
+                </div>
+              )}
+              {deleting?.id === record.id && filters.status === 'voided' && !linkedRecord && (
+                <div className={styles.notice}>
+                  <p>
+                    Permanently delete this voided record? This erases its transaction and audit
+                    history. Separate review, email, and chat records are kept. This cannot be
+                    undone.
+                  </p>
+                  <div className={styles.actions}>
+                    <button
+                      className={styles.danger}
+                      disabled={deleteMutation.isPending}
+                      onClick={() => deleteMutation.mutate(record)}
+                    >
+                      {deleteMutation.isPending ? 'Deleting…' : 'Confirm permanent delete'}
+                    </button>
+                    <button
+                      className={styles.secondary}
+                      disabled={deleteMutation.isPending}
+                      onClick={() => {
+                        setDeleting(null);
+                        deleteMutation.reset();
+                      }}
+                    >
+                      Keep record
+                    </button>
+                  </div>
+                  {deleteMutation.error && (
+                    <p role="alert" className={styles.error}>
+                      {deleteMutation.error.message}
                     </p>
                   )}
                 </div>

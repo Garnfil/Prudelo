@@ -7,7 +7,7 @@ config({ path: fileURLToPath(new URL('../../../../.env', import.meta.url)), quie
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  API_HOST: z.string().default('127.0.0.1'),
+  API_HOST: z.string().default(process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.url().optional(),
@@ -40,7 +40,13 @@ const envSchema = z.object({
   AI_OUTPUT_RATE_USD_PER_MILLION: z.coerce.number().positive().max(100).default(4.5),
 });
 
-const result = envSchema.safeParse(process.env);
+const envInput = { ...process.env };
+if (process.env.NODE_ENV === 'production' && process.env.PORT !== undefined)
+  envInput.API_PORT = process.env.PORT;
+else if (process.env.API_PORT === undefined && process.env.PORT !== undefined)
+  envInput.API_PORT = process.env.PORT;
+
+const result = envSchema.safeParse(envInput);
 if (!result.success) {
   // Report field names, never environment values or credentials.
   throw new Error(

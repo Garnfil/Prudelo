@@ -413,6 +413,136 @@ test('manual finance reconciles on real PostgreSQL without Google or AI', async 
           (await request(`/transactions/${purchase.id}/void`, { expectedVersion: 1 })).status,
           200,
         );
+        assert.equal(
+          (await request(`/transactions/${purchase.id}`, { expectedVersion: 2 }, 'DELETE')).status,
+          409,
+        );
+        assert.equal(
+          (await request(`/transactions/${refund.id}`, { expectedVersion: 2 }, 'DELETE')).status,
+          204,
+        );
+        assert.equal(
+          (await request(`/transactions/${purchase.id}`, { expectedVersion: 2 }, 'DELETE')).status,
+          204,
+        );
+      },
+    );
+    await t.test(
+      'permanent deletion requires a voided owned record and erases its audit trail',
+      async () => {
+        const record = await post('Permanent delete fixture', { amountCentavos: 333 });
+        assert.equal(
+          (
+            await request(
+              `/transactions/${record.id}`,
+              { expectedVersion: record.version },
+              'DELETE',
+            )
+          ).status,
+          409,
+        );
+        const voidedResponse = await request(`/transactions/${record.id}/void`, {
+          expectedVersion: record.version,
+        });
+        assert.equal(voidedResponse.status, 200);
+        const voided = transactionSchema.parse(await voidedResponse.json());
+        assert.equal(
+          (
+            await request(
+              `/transactions/${record.id}`,
+              { expectedVersion: record.version },
+              'DELETE',
+            )
+          ).status,
+          409,
+        );
+        const [otherOwner] = await database.db
+          .insert(users)
+          .values({
+            googleSubject: `foreign-${randomUUID()}`,
+            email: 'foreign@example.test',
+            displayName: 'Foreign',
+          })
+          .returning();
+        const [foreignAccount] = await database.db
+          .insert(accounts)
+          .values({
+            userId: otherOwner!.id,
+            name: 'Foreign account',
+            type: 'asset',
+            openingDate: '2026-11-01',
+            openingBalanceCentavos: 1000,
+          })
+          .returning();
+        const [foreignRecord] = await database.db
+          .insert(transactions)
+          .values({
+            userId: otherOwner!.id,
+            type: 'expense',
+            description: 'Foreign voided record',
+            effectiveDate: '2026-11-16',
+            amountCentavos: 100,
+            feeCentavos: 0,
+            accountId: foreignAccount!.id,
+            counterAccountId: null,
+            categoryId: null,
+            refundOfId: null,
+            expenseCentavos: 100,
+            incomeCentavos: 0,
+            version: 2,
+            clientRequestId: randomUUID(),
+            requestHash: 'f'.repeat(64),
+            voidedAt: new Date(),
+          })
+          .returning();
+        assert.equal(
+          (await request(`/transactions/${foreignRecord!.id}`, { expectedVersion: 2 }, 'DELETE'))
+            .status,
+          404,
+        );
+        const missingCsrf = await fetch(`${baseUrl}/api/transactions/${record.id}`, {
+          method: 'DELETE',
+          headers: {
+            Cookie: cookie,
+            Origin: 'http://localhost:5173',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ expectedVersion: voided.version }),
+        });
+        assert.equal(missingCsrf.status, 403);
+        assert.equal(
+          (
+            await request(
+              `/transactions/${record.id}`,
+              { expectedVersion: voided.version },
+              'DELETE',
+            )
+          ).status,
+          204,
+        );
+        assert.equal(
+          (
+            await database.db
+              .select()
+              .from(auditEntries)
+              .where(
+                and(
+                  eq(auditEntries.userId, ownerId),
+                  eq(auditEntries.entityId, record.id),
+                  eq(auditEntries.entityType, 'transaction'),
+                ),
+              )
+          ).length,
+          0,
+        );
+        assert.equal(
+          (
+            await request(`/transactions?id=${record.id}&status=all`).then(
+              (response) => response.json() as Promise<{ total: number }>,
+            )
+          ).total,
+          0,
+        );
       },
     );
     await t.test(
@@ -609,7 +739,7 @@ test('manual finance reconciles on real PostgreSQL without Google or AI', async 
       ).json();
       assert.equal(transfers.total, 1);
       const voided = await (await request('/transactions?status=voided')).json();
-      assert.equal(voided.total, 3);
+      assert.equal(voided.total, 1);
       assert.equal((await (await request('/transactions?page=2')).json()).items.length, 0);
       const response = await request('/categories', { name: 'Projects', type: 'expense' });
       assert.equal(response.status, 201);

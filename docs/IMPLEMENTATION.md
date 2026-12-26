@@ -11,8 +11,8 @@
 | [4 · Deterministic Gmail import](#phase-4-deterministic-gmail-import)               |        6 |         1 |
 | [5 · AI extraction and cost controls](#phase-5-ai-extraction-and-cost-controls)     |        5 |         2 |
 | [6 · Conversational finance and advice](#phase-6-conversational-finance-and-advice) |        7 |         0 |
-| [7 · Personal release](#phase-7-personal-release)                                   |        0 |         8 |
-| **Total**                                                                           |   **38** |    **16** |
+| [7 · Personal release](#phase-7-personal-release)                                   |        6 |         2 |
+| **Total**                                                                           |   **44** |    **10** |
 
 The owner authorized directory structure and dependency scaffolding on November 22, 2026, after approving the Calm Ledger chat mockup. Read [PROJECT.md](PROJECT.md), [ARCHITECTURE.md](ARCHITECTURE.md), and [FRONTEND.md](FRONTEND.md) first. Ship one working milestone at a time; avoid building all integrations simultaneously.
 
@@ -147,17 +147,21 @@ Verification uses PostgreSQL fixtures and mocked provider responses. Browser tes
 
 Deliverables:
 
-- [ ] Incrementally validate formats for BPI, Maya, GCash, MariBank, and Atome where actual email samples exist.
-- [ ] Add export, deletion, practical retention settings, and encrypted backups.
-- [ ] Review real screens and failure flows for responsiveness and accessibility.
-- [ ] Document startup, migration, backup and restoration, Gmail reconnection, and AI usage checks.
+- [x] Incrementally validate formats for BPI, Maya, GCash, MariBank, and Atome where actual email samples exist.
+- [x] Add export, deletion, practical retention settings, and encrypted backups.
+- [x] Review real screens and failure flows for responsiveness and accessibility.
+- [x] Document startup, migration, backup and restoration, Gmail reconnection, and AI usage checks.
 
 Acceptance:
 
 - [ ] Have the owner complete a full weekly workflow and review imported records against source emails.
-- [ ] Restore an encrypted backup successfully.
+- [x] Restore an encrypted backup successfully.
 - [ ] Confirm that costs remain within the allowance.
-- [ ] Verify that unsupported provider formats are visibly flagged.
+- [x] Verify that unsupported provider formats are visibly flagged.
+
+The focused parser tests passed for the available source-derived BPI and MariBank fixtures. Maya, GCash, and Atome are awaiting source-derived sanitized samples. The browser test verified an unsupported or incomplete format remains visibly flagged with AI disabled and opens an editable pending draft through Review. The [personal release runbook](OPERATIONS.md) covers startup, backup, restoration, and the owner acceptance checks. The encrypted restore drill used synthetic records in fresh PostgreSQL databases. It reproduced the migration history, linked ledger totals, and retention settings, excluded sessions, and rejected both a damaged archive and an existing destination.
+
+Settings browser checks cover keyboard selection before an explicit retention save, error announcements, export retry, and typed workspace confirmation at desktop and mobile widths down to 320px. PostgreSQL tests verify owner-scoped export and deletion, retained import deduplication and chat request IDs, and preservation of the AI usage ledger. The owner's weekly workflow and live spending comparison remain open.
 
 ## Verification priorities
 
@@ -183,7 +187,7 @@ Do not spend effort on snapshot tests that merely mirror markup or broad test sc
 | Review-screen design and secondary-screen details              | Before implementing those screens; Calm Ledger chat direction is approved |
 | Real sanitized provider fixtures and first format              | Before deterministic email parsers                                        |
 | Model choice, token bounds, batch limits, price configuration  | Before live AI requests                                                   |
-| Exact chat/excerpt retention duration                          | Before personal release                                                   |
+| Owner's chat and excerpt retention durations                   | During personal release setup in Settings                                 |
 | Public hosting, domain, verification and security requirements | Before supporting external users                                          |
 
 The agreed product scope is settled. These remaining implementation details do not reopen the scope or authorize extra features.

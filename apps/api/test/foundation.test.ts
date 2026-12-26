@@ -205,7 +205,7 @@ test('Phase 1 against PostgreSQL with a mocked Google exchange', async (t) => {
       'owner login rotates the cookie, strips the OAuth attempt, and prevents replay',
       async () => {
         const { callback, before } = await login();
-        assert.equal(callback.headers.get('location'), config.webOrigin + '/chat');
+        assert.equal(callback.headers.get('location'), config.webOrigin + '/budget');
         assert.notEqual(cookie, before);
         assert.match(callback.headers.getSetCookie().join(';'), /HttpOnly/);
         assert.match(callback.headers.getSetCookie().join(';'), /SameSite=Lax/);

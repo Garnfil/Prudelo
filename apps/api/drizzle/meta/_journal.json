@@ -50,6 +50,13 @@
       "when": 1798096766221,
       "tag": "0006_worried_chronomancer",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798279173123,
+      "tag": "0007_huge_brood",
+      "breakpoints": true
     }
   ]
 }

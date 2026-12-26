@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import type { MeResponse, Finance, GmailStatus } from '@prudelo/contracts';
+import type { MeResponse, Finance, GmailStatus, Proposal } from '@prudelo/contracts';
 
 test('Gmail label settings, manual sync, review outcomes, resume, and disconnect work on mobile', async ({
   page,
@@ -52,6 +52,21 @@ test('Gmail label settings, manual sync, review outcomes, resume, and disconnect
     accountId: null,
     job: null,
   };
+  const unsupportedProposal: Proposal = {
+    id: randomUUID(),
+    origin: 'email',
+    sourceLabel: 'Receipt to review',
+    sourceKey: 'gmail:fixture:fixture-message',
+    sourceExcerpt: 'Unrecognized receipt <img src="https://tracker.invalid">',
+    action: { kind: 'transaction.create', draft: { description: 'Receipt to review' } },
+    status: 'pending',
+    version: 1,
+    createdAt: '2026-11-22T03:00:00Z',
+    issues: ['Confirm the transaction type and amount.'],
+    warnings: [],
+    before: null,
+    result: null,
+  };
   let imports: unknown[] = [],
     posts = 0,
     syncCalls = 0,
@@ -75,10 +90,12 @@ test('Gmail label settings, manual sync, review outcomes, resume, and disconnect
         },
       });
     if (path === '/finance') return route.fulfill({ json: finance });
-    if (path === '/proposals')
+    if (path === '/proposals') {
+      const items = imports.length ? [unsupportedProposal] : [];
       return route.fulfill({
-        json: { items: [], total: 0, page: 1, pendingCount: imports.length },
+        json: { items, total: items.length, page: 1, pendingCount: items.length },
       });
+    }
     if (path === '/obligations') return route.fulfill({ json: { items: [], total: 0, page: 1 } });
     if (path === '/gmail/status') return route.fulfill({ json: state });
     if (path === '/gmail/labels')
@@ -118,11 +135,11 @@ test('Gmail label settings, manual sync, review outcomes, resume, and disconnect
           id: randomUUID(),
           gmailMessageId: 'fixture-message',
           status: 'manual_review',
-          reason: 'unsupported_format',
-          subject: 'Receipt to review',
-          excerpt: 'Unrecognized receipt <img src="https://tracker.invalid">',
-          proposalId: randomUUID(),
-          parserVersion: 'manual-v1',
+          reason: 'ai_fallback_disabled',
+          subject: unsupportedProposal.sourceLabel,
+          excerpt: unsupportedProposal.sourceExcerpt,
+          proposalId: unsupportedProposal.id,
+          parserVersion: 'deterministic-v1',
         },
         {
           id: randomUUID(),
@@ -165,6 +182,9 @@ test('Gmail label settings, manual sync, review outcomes, resume, and disconnect
   await expect(page.getByRole('region', { name: 'Import history' })).toContainText(
     'Receipt to review',
   );
+  const unsupported = page.getByRole('article').filter({ hasText: 'Receipt to review' });
+  await expect(unsupported).toContainText('Unsupported or incomplete email format.');
+  await expect(unsupported).toContainText('AI fallback was off');
   await expect(page.getByRole('region', { name: 'Import history' })).toContainText(
     'Recognized bank notification. Confirm the details in Review.',
   );
@@ -189,6 +209,13 @@ test('Gmail label settings, manual sync, review outcomes, resume, and disconnect
   await expect(page.getByRole('region', { name: 'Import history' })).toContainText(
     'Receipt to review',
   );
+  await unsupported.getByRole('link', { name: 'Review imported details' }).press('Enter');
+  const queue = page.getByRole('region', { name: 'Review queue' });
+  await expect(queue).toContainText('Needs information');
+  await queue.getByRole('button', { name: 'Review details' }).press('Enter');
+  const details = page.getByRole('region', { name: 'Proposal details' });
+  await details.getByRole('button', { name: 'Edit proposal' }).press('Enter');
+  await expect(details.getByLabel('Amount (₱)')).toBeEditable();
   expect(posts).toBe(0);
   expect(finance.accounts[0]!.balanceCentavos).toBe(500000);
 });

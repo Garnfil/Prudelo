@@ -12,6 +12,7 @@ import styles from '../../app/Workspace.module.css';
 
 type Turn = {
   id: string;
+  createdAt: string;
   userText: string;
   assistantText: string;
   proposalId?: string | null;
@@ -53,6 +54,8 @@ type Turn = {
 export function ChatConversation({ me }: { me: MeResponse }) {
   const [text, setText] = useState(''),
     [turns, setTurns] = useState<Turn[]>([]),
+    [savedTurns, setSavedTurns] = useState<Turn[]>([]),
+    [view, setView] = useState<'conversation' | 'history'>('conversation'),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<'loading' | 'ready' | 'disabled' | 'error'>('loading');
@@ -88,9 +91,12 @@ export function ChatConversation({ me }: { me: MeResponse }) {
         if (!response.ok) throw new Error();
         const payload = (await response.json()) as { items: Turn[]; aiAvailable?: boolean };
         if (controller.signal.aborted) return;
-        setTurns((current) => {
-          const ids = new Set(payload.items.map((turn) => turn.id));
-          return [...payload.items, ...current.filter((turn) => !ids.has(turn.id))];
+        setSavedTurns((current) => {
+          const byId = new Map(payload.items.map((turn) => [turn.id, turn]));
+          current.forEach((turn) => byId.set(turn.id, turn));
+          return [...byId.values()]
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+            .slice(-30);
         });
         setHistory(payload.aiAvailable === false ? 'disabled' : 'ready');
       })
@@ -99,6 +105,16 @@ export function ChatConversation({ me }: { me: MeResponse }) {
       });
     return () => controller.abort();
   }, []);
+  function startNewChat() {
+    if (busy || proposalMutation.isPending) return;
+    setView('conversation');
+    setTurns([]);
+    setText('');
+    setError('');
+    requestId.current = null;
+    setActiveProposal(null);
+    proposalMutation.reset();
+  }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!text.trim() || busy || history === 'disabled') return;
@@ -110,7 +126,11 @@ export function ChatConversation({ me }: { me: MeResponse }) {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': me.csrfToken! },
-        body: JSON.stringify({ clientRequestId: requestId.current, text: text.trim() }),
+        body: JSON.stringify({
+          clientRequestId: requestId.current,
+          text: text.trim(),
+          contextTurnIds: turns.slice(-4).map((turn) => turn.id),
+        }),
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
@@ -121,6 +141,11 @@ export function ChatConversation({ me }: { me: MeResponse }) {
       }
       const turn = (await response.json()) as Turn;
       setTurns((prior) => (prior.some((row) => row.id === turn.id) ? prior : [...prior, turn]));
+      setSavedTurns((prior) => {
+        const byId = new Map(prior.map((row) => [row.id, row]));
+        byId.set(turn.id, turn);
+        return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(-30);
+      });
       setText('');
       requestId.current = null;
       if (turn.proposalId) {
@@ -139,11 +164,32 @@ export function ChatConversation({ me }: { me: MeResponse }) {
     }
   }
   const current = proposal.data;
+  const visibleTurns = view === 'history' ? savedTurns : turns;
   return (
     <>
       <section className={styles.ready} aria-label="Conversation">
-        {turns.length ? (
-          turns.map((turn) => (
+        <nav className={styles.chatViews} aria-label="Chat views">
+          {view === 'history' ? (
+            <button type="button" onClick={() => setView('conversation')}>
+              Return to chat
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={startNewChat}
+                disabled={busy || proposalMutation.isPending}
+              >
+                New chat
+              </button>{' '}
+              <button type="button" onClick={() => setView('history')}>
+                History
+              </button>
+            </>
+          )}
+        </nav>
+        {visibleTurns.length ? (
+          visibleTurns.map((turn) => (
             <article key={turn.id}>
               <p>
                 <strong>You</strong>
@@ -220,6 +266,7 @@ export function ChatConversation({ me }: { me: MeResponse }) {
                     type="button"
                     onClick={() => {
                       proposalMutation.reset();
+                      setView('conversation');
                       setActiveProposal(turn.proposalId!);
                     }}
                   >
@@ -230,6 +277,8 @@ export function ChatConversation({ me }: { me: MeResponse }) {
               )}
             </article>
           ))
+        ) : view === 'history' ? (
+          <p>No saved conversations yet.</p>
         ) : (
           <>
             <h2>Your money, in context.</h2>
@@ -238,7 +287,9 @@ export function ChatConversation({ me }: { me: MeResponse }) {
             </p>
           </>
         )}
-        {error && <p role="alert">{error} Your message remains in the composer.</p>}
+        {view === 'conversation' && error && (
+          <p role="alert">{error} Your message remains in the composer.</p>
+        )}
         {history === 'loading' && <p role="status">Loading conversation…</p>}
         {history === 'error' && (
           <p>Saved conversation is unavailable. You can still send a message.</p>
@@ -249,7 +300,8 @@ export function ChatConversation({ me }: { me: MeResponse }) {
           </p>
         )}
       </section>
-      {activeProposal &&
+      {view === 'conversation' &&
+        activeProposal &&
         (current && finance.data ? (
           <ProposalDetail
             key={`${current.id}-${current.version}`}
@@ -276,16 +328,11 @@ export function ChatConversation({ me }: { me: MeResponse }) {
                 changeProposal(current.id, current.version, change, me.csrfToken!),
               )
             }
-            onEdit={async (action: ProposalAction) => {
-              const updated = await editProposal(
-                current.id,
-                current.version,
-                action,
-                me.csrfToken!,
-              );
-              client.setQueryData(['proposal', current.id], updated);
-              await client.invalidateQueries({ queryKey: ['review'] });
-            }}
+            onEdit={(action: ProposalAction) =>
+              proposalMutation
+                .mutateAsync(() => editProposal(current.id, current.version, action, me.csrfToken!))
+                .then(() => undefined)
+            }
           />
         ) : proposal.isError || finance.isError ? (
           <p role="alert">
@@ -299,30 +346,37 @@ export function ChatConversation({ me }: { me: MeResponse }) {
           {proposalMutation.error.message} Review the current version before trying again.
         </p>
       )}
-      <form className={styles.composer} onSubmit={(event) => void submit(event)}>
-        <input
-          aria-label="Message Prudelo"
-          value={text}
-          disabled={busy}
-          onChange={(event) => {
-            requestId.current = null;
-            setText(event.target.value);
-          }}
-          maxLength={2000}
-          placeholder="Ask about your recorded finances…"
-        />
-        <button disabled={busy || history === 'disabled' || !text.trim()} aria-label="Send message">
-          ↑
-        </button>
-      </form>
-      {busy && (
+      {view === 'conversation' && (
+        <form className={styles.composer} onSubmit={(event) => void submit(event)}>
+          <input
+            aria-label="Message Prudelo"
+            value={text}
+            disabled={busy}
+            onChange={(event) => {
+              requestId.current = null;
+              setText(event.target.value);
+            }}
+            maxLength={2000}
+            placeholder="Ask about your recorded finances…"
+          />
+          <button
+            disabled={busy || history === 'disabled' || !text.trim()}
+            aria-label="Send message"
+          >
+            ↑
+          </button>
+        </form>
+      )}
+      {view === 'conversation' && busy && (
         <p role="status" className={styles.composerNote}>
           Waiting for Prudelo…
         </p>
       )}
-      <p className={styles.composerNote}>
-        You’re in control. Review every suggestion before acting.
-      </p>
+      {view === 'conversation' && (
+        <p className={styles.composerNote}>
+          You’re in control. Review every suggestion before acting.
+        </p>
+      )}
     </>
   );
 }

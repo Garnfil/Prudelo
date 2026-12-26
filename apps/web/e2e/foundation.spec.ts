@@ -135,9 +135,11 @@ test('chat setup validates, saves centavos, shows accounts, and signs out', asyn
   expect(savedInput!.accounts[0]!.openingBalanceCentavos).toBe(29);
   expect(savedInput!.accounts[1]!.openingBalanceCentavos).toBe(-80000);
   expect(savedInput!.weeklyLimitCentavos).toBe(300000);
+  await page.getByText('More', { exact: true }).click();
   await page.getByRole('link', { name: 'Accounts', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'GCash', exact: true })).toBeVisible();
   await expect(page.getByText('₱0.29', { exact: true })).toBeVisible();
+  await page.getByText('More', { exact: true }).click();
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);

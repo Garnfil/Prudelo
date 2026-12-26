@@ -14,6 +14,7 @@ import {
   transactionList,
   postTransaction,
   correctTransaction,
+  deleteVoidedTransaction,
   saveAccount,
   saveCategory,
   saveBudget,
@@ -87,6 +88,19 @@ export function financeRoutes(runtime: FoundationRuntime) {
         null,
       ),
     );
+  });
+  router.delete('/transactions/:id', csrf, async (req, res) => {
+    const input = z
+      .object({ expectedVersion: z.number().int().positive() })
+      .strict()
+      .parse(req.body);
+    await deleteVoidedTransaction(
+      runtime.database,
+      requireUserId(req),
+      z.uuid().parse(req.params.id),
+      input.expectedVersion,
+    );
+    res.status(204).end();
   });
   router.post('/accounts', csrf, async (req, res) => {
     await saveAccount(runtime.database, requireUserId(req), accountMutationSchema.parse(req.body));

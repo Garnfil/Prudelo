@@ -1,0 +1,306 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-26T11:01:41Z",
+  "title": "Design System: Prudelo",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Sky blue",
+        "canonical": "#4b8dff",
+        "tonalRamp": [
+          "oklch(15% 0.049 260.5)",
+          "oklch(26% 0.086 260.5)",
+          "oklch(38% 0.131 260.5)",
+          "oklch(49% 0.172 260.5)",
+          "oklch(61% 0.183 260.5)",
+          "oklch(72% 0.146 260.5)",
+          "oklch(84% 0.091 260.5)",
+          "oklch(95% 0.029 260.5)"
+        ]
+      },
+      "cobalt": {
+        "role": "primary",
+        "displayName": "Cobalt",
+        "canonical": "#2863cf",
+        "tonalRamp": [
+          "oklch(15% 0.048 261.2)",
+          "oklch(26% 0.084 261.2)",
+          "oklch(38% 0.128 261.2)",
+          "oklch(49% 0.168 261.2)",
+          "oklch(61% 0.178 261.2)",
+          "oklch(72% 0.143 261.2)",
+          "oklch(84% 0.089 261.2)",
+          "oklch(95% 0.029 261.2)"
+        ]
+      },
+      "midnight": {
+        "role": "neutral",
+        "displayName": "Midnight",
+        "canonical": "#070b14",
+        "tonalRamp": [
+          "oklch(15% 0.006 264.3)",
+          "oklch(26% 0.010 264.3)",
+          "oklch(38% 0.015 264.3)",
+          "oklch(49% 0.020 264.3)",
+          "oklch(61% 0.021 264.3)",
+          "oklch(72% 0.017 264.3)",
+          "oklch(84% 0.010 264.3)",
+          "oklch(95% 0.003 264.3)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel navy",
+        "canonical": "#101a2a",
+        "tonalRamp": [
+          "oklch(15% 0.009 259.5)",
+          "oklch(26% 0.016 259.5)",
+          "oklch(38% 0.025 259.5)",
+          "oklch(49% 0.033 259.5)",
+          "oklch(61% 0.035 259.5)",
+          "oklch(72% 0.028 259.5)",
+          "oklch(84% 0.017 259.5)",
+          "oklch(95% 0.006 259.5)"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field navy",
+        "canonical": "#0b1321",
+        "tonalRamp": [
+          "oklch(15% 0.008 261.1)",
+          "oklch(26% 0.015 261.1)",
+          "oklch(38% 0.023 261.1)",
+          "oklch(49% 0.029 261.1)",
+          "oklch(61% 0.031 261.1)",
+          "oklch(72% 0.025 261.1)",
+          "oklch(84% 0.016 261.1)",
+          "oklch(95% 0.005 261.1)"
+        ]
+      },
+      "secondary": {
+        "role": "neutral",
+        "displayName": "Secondary navy",
+        "canonical": "#111c2d",
+        "tonalRamp": [
+          "oklch(15% 0.010 258.8)",
+          "oklch(26% 0.017 258.8)",
+          "oklch(38% 0.027 258.8)",
+          "oklch(49% 0.035 258.8)",
+          "oklch(61% 0.037 258.8)",
+          "oklch(72% 0.030 258.8)",
+          "oklch(84% 0.018 258.8)",
+          "oklch(95% 0.006 258.8)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Slate border",
+        "canonical": "#26344a",
+        "tonalRamp": [
+          "oklch(15% 0.012 259.2)",
+          "oklch(26% 0.021 259.2)",
+          "oklch(38% 0.031 259.2)",
+          "oklch(49% 0.041 259.2)",
+          "oklch(61% 0.044 259.2)",
+          "oklch(72% 0.035 259.2)",
+          "oklch(84% 0.022 259.2)",
+          "oklch(95% 0.007 259.2)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Ice white",
+        "canonical": "#edf3ff",
+        "tonalRamp": [
+          "oklch(15% 0.005 264.5)",
+          "oklch(26% 0.008 264.5)",
+          "oklch(38% 0.012 264.5)",
+          "oklch(49% 0.016 264.5)",
+          "oklch(61% 0.017 264.5)",
+          "oklch(72% 0.014 264.5)",
+          "oklch(84% 0.009 264.5)",
+          "oklch(95% 0.003 264.5)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted slate",
+        "canonical": "#a4b2c9",
+        "tonalRamp": [
+          "oklch(15% 0.010 260.4)",
+          "oklch(26% 0.017 260.4)",
+          "oklch(38% 0.026 260.4)",
+          "oklch(49% 0.034 260.4)",
+          "oklch(61% 0.037 260.4)",
+          "oklch(72% 0.029 260.4)",
+          "oklch(84% 0.018 260.4)",
+          "oklch(95% 0.006 260.4)"
+        ]
+      },
+      "error": {
+        "role": "error",
+        "displayName": "Error pink",
+        "canonical": "#ff8d99",
+        "tonalRamp": [
+          "oklch(15% 0.037 14.2)",
+          "oklch(26% 0.065 14.2)",
+          "oklch(38% 0.099 14.2)",
+          "oklch(49% 0.130 14.2)",
+          "oklch(61% 0.138 14.2)",
+          "oklch(72% 0.110 14.2)",
+          "oklch(84% 0.069 14.2)",
+          "oklch(95% 0.022 14.2)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "balance": {
+        "displayName": "Balance",
+        "purpose": "Remaining weekly budget"
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Finance page title"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Base reading text"
+      },
+      "action": {
+        "displayName": "Action",
+        "purpose": "Navigation and finance buttons"
+      }
+    },
+    "shadows": [
+      {
+        "name": "workspace",
+        "value": "0 22px 55px #0005",
+        "purpose": "Inset workspace"
+      },
+      {
+        "name": "balance",
+        "value": "0 14px 32px #0c4da333",
+        "purpose": "Weekly balance"
+      },
+      {
+        "name": "primary",
+        "value": "0 7px 18px #2769df30",
+        "purpose": "Primary action"
+      },
+      {
+        "name": "dialog",
+        "value": "0 24px 70px #0009",
+        "purpose": "Entry dialog"
+      }
+    ],
+    "motion": [
+      {
+        "name": "navigation",
+        "value": "0.18s ease",
+        "purpose": "Navigation text, fill and border changes"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-sidebar",
+        "value": "1150px"
+      },
+      {
+        "name": "single-column",
+        "value": "950px"
+      },
+      {
+        "name": "mobile-navigation",
+        "value": "700px"
+      },
+      {
+        "name": "stacked-form",
+        "value": "600px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Add expense",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Start an expense entry.",
+      "html": "<button class=\"ds-button\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M5 12h14M12 5v14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>Add expense</button>",
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:var(--radius-control,8px);padding:10px 14px;font:600 13px/1.6 Manrope,system-ui,sans-serif;background:#2863cf;color:white;border:1px solid #2863cf;box-shadow:0 7px 18px #2769df30}.ds-button:hover,.ds-button:active{cursor:pointer}.ds-button:disabled{opacity:.5;cursor:not-allowed}.ds-button:focus-visible{outline:3px solid #78aaff;outline-offset:4px}"
+    },
+    {
+      "name": "Add income",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Start an income entry.",
+      "html": "<button class=\"ds-button\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M5 12h14M12 5v14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>Add income</button>",
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:var(--radius-control,8px);padding:10px 14px;font:600 13px/1.6 Manrope,system-ui,sans-serif;background:#111c2d;color:#dce8fa;border:1px solid var(--color-border,#26344a)}.ds-button:hover,.ds-button:active{cursor:pointer}.ds-button:disabled{opacity:.5;cursor:not-allowed}.ds-button:focus-visible{outline:3px solid #78aaff;outline-offset:4px}"
+    },
+    {
+      "name": "Amount field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Enter a peso value.",
+      "html": "<label class=\"ds-label\">Amount<input class=\"ds-field\" inputmode=\"decimal\" value=\"250.00\"></label>",
+      "css": ".ds-label{display:grid;gap:7px;font:600 12px/1.6 Manrope,system-ui,sans-serif;color:var(--color-text,#edf3ff)}.ds-field{box-sizing:border-box;min-height:44px;width:100%;padding:10px;border:1px solid #35445c;border-radius:var(--radius-control,8px);background:#0b1321;color:inherit;font:400 14px/1.6 Manrope,system-ui,sans-serif}.ds-field:hover,.ds-field:active{cursor:text}.ds-field:focus-visible{outline:3px solid #78aaff;outline-offset:4px}@media(max-width:600px){.ds-field{font-size:16px}}"
+    },
+    {
+      "name": "Sidebar link",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "Mark the current destination.",
+      "html": "<a class=\"ds-nav\" href=\"#budget\" aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 16v5m5-9v9m5-6v6m5-10v10M2 10l6-6 5 5 8-7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>Budget</a>",
+      "css": ".ds-nav{box-sizing:border-box;display:flex;align-items:center;gap:12px;min-height:44px;padding:10px 12px;border-radius:9px;border:1px solid transparent;color:#a5b3c8;text-decoration:none;font:600 13px/1.6 Manrope,system-ui,sans-serif;transition:background .18s ease,color .18s ease,border-color .18s ease}.ds-nav:hover{color:#edf3ff;background:#111b2b}.ds-nav[aria-current],.ds-nav:active{background:#152644;color:#eaf2ff;border-color:#24416c;box-shadow:inset 0 0 18px #3575d20b}.ds-nav[aria-current] svg{color:#74a8ff}.ds-nav:focus-visible{outline:3px solid #78aaff;outline-offset:4px}@media(prefers-reduced-motion:reduce){.ds-nav{transition:none}}"
+    },
+    {
+      "name": "Review count",
+      "kind": "chip",
+      "refersTo": "count",
+      "description": "Show pending items in the navigation.",
+      "html": "<span class=\"ds-count\">3</span>",
+      "css": ".ds-count{display:inline-block;padding:1px 7px;font:600 11px/1.6 Manrope,system-ui,sans-serif;color:#dce8ff;background:#152641;border:1px solid #294364;border-radius:6px}"
+    },
+    {
+      "name": "Finance panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Group related form controls.",
+      "html": "<section class=\"ds-panel\"><h2>Set this week's limit</h2></section>",
+      "css": ".ds-panel{padding:24px;border:1px solid var(--color-border,#26344a);border-radius:var(--radius-panel,12px);background:#101a2a;color:var(--color-text,#edf3ff)}.ds-panel h2{margin:0;font:600 20px/1.6 Manrope,system-ui,sans-serif}@media(max-width:600px){.ds-panel{padding:20px}}"
+    },
+    {
+      "name": "Weekly balance",
+      "kind": "card",
+      "refersTo": "weekly-balance",
+      "description": "Show remaining funds and spending against the limit.",
+      "html": "<section class=\"ds-balance\"><svg aria-hidden=\"true\" viewBox=\"0 0 520 260\" preserveAspectRatio=\"none\"><path d=\"M0 170C90 100 144 217 234 140S388 74 520 120\" /><path d=\"M0 197C98 123 155 238 250 162S400 102 520 145\" /><path d=\"M0 226C103 150 164 263 260 188S410 128 520 171\" /><path d=\"M0 145C89 78 140 194 225 118S389 52 520 94\" /><path d=\"M0 115C78 56 129 166 214 89S370 24 520 65\" /></svg><div>Remaining this week<strong>₱3,820.00</strong></div><div class=\"ds-track\"><span></span></div><p><span>₱2,680.00 spent of ₱6,500.00</span><span>Income ₱18,000.00</span></p></section>",
+      "css": ".ds-balance{position:relative;isolation:isolate;overflow:hidden;padding:27px 30px 21px;border:1px solid #3b70cf;border-radius:15px;color:#c5d8f7;font:600 14px/1.6 Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;background:linear-gradient(112deg,#123262,#174888 48%,#2468cb);box-shadow:0 14px 32px #0c4da333}.ds-balance svg{position:absolute;z-index:-1;right:0;top:0;width:58%;height:100%;opacity:.56;background:linear-gradient(90deg,transparent,#256cd0a6);mask-image:linear-gradient(90deg,transparent,#000 30%)}.ds-balance path{fill:none;stroke:#b9d8ff;stroke-width:1.15;opacity:.55}.ds-balance strong{display:block;margin-top:4px;color:#f3f7ff;font-size:clamp(32px,4vw,48px);font-weight:650;line-height:1.12;letter-spacing:-.03em}.ds-track{height:6px;margin:22px 0 12px;border-radius:8px;background:#d8e8ff55}.ds-track span{display:block;width:41.23%;height:100%;border-radius:inherit;background:#d7e7ff}.ds-balance p{margin:0;display:flex;justify-content:space-between;gap:15px;font-weight:400;font-size:13px;color:white}@media(max-width:600px){.ds-balance{padding:22px 19px 17px}.ds-balance p{flex-direction:column;gap:4px}.ds-balance svg{width:70%}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Midnight Ledger",
+    "overview": "Prudelo puts the largest peso figure on a broad blue band. Five thin curves fade in behind it, leaving the left edge clear for the amount.\n\nThe darker workspace keeps navigation and supporting figures in view. Right-aligned amounts and narrow bars make amounts easy to compare down a list.",
+    "keyCharacteristics": [
+      "Midnight panels with fine blue-gray borders",
+      "Tabular peso amounts and date ranges",
+      "Outline icons paired with short labels"
+    ],
+    "rules": [
+      {
+        "name": "The Budget Status Rule",
+        "section": "colors",
+        "body": "When the remaining amount falls below zero, switch the blue gradient to plum and show “Over budget” above the amount."
+      }
+    ],
+    "dos": [
+      "Do keep standard finance buttons and fields at least 44px tall.",
+      "Do preserve the default 3px blue focus outline with a 4px offset."
+    ],
+    "donts": [
+      "Don't let the spending fill extend past 100% of the track.",
+      "Don't animate navigation transitions when reduced motion is requested."
+    ]
+  }
+}

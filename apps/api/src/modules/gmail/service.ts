@@ -111,6 +111,9 @@ export async function connectMailbox(
   });
 }
 const cache = new Map<string, { generation: number; mailbox: Mailbox }>();
+export function evictMailbox(connectionId: string) {
+  cache.delete(connectionId);
+}
 export function mailbox(runtime: GmailRuntime, row: Connection) {
   if (row.status !== 'connected' || !row.encryptedRefreshToken)
     throw new AppError(409, 'GMAIL_RECONNECT', 'Reconnect Gmail to continue.');
@@ -153,7 +156,7 @@ async function markReconnect(runtime: GmailRuntime, row: Connection) {
     .update(gmailConnections)
     .set({ status: 'reconnect_required' })
     .where(and(eq(gmailConnections.id, row.id), eq(gmailConnections.generation, row.generation)));
-  cache.delete(row.id);
+  evictMailbox(row.id);
 }
 export async function saveSettings(
   runtime: GmailRuntime,
@@ -218,7 +221,7 @@ export async function disconnect(runtime: GmailRuntime, userId: string) {
         .values({ userId, status: 'disconnected' })
         .onConflictDoNothing();
   });
-  if (row) cache.delete(row.id);
+  if (row) evictMailbox(row.id);
   let revoked = true;
   if (token) {
     try {

@@ -9,6 +9,9 @@ body {
   font-size: 16px;
   line-height: 1.6;
 }
+html {
+  color-scheme: dark;
+}
 button,
 input,
 select,
@@ -32,11 +35,17 @@ input:disabled {
   cursor: not-allowed;
 }
 :focus-visible {
-  outline: 3px solid var(--color-primary);
+  outline: 3px solid #78aaff;
   outline-offset: 4px;
 }
 ::selection {
-  background: var(--color-primary-soft);
+  background: #234477;
+  color: #fff;
+}
+input,
+select,
+textarea {
+  color-scheme: dark;
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -45,5 +54,73 @@ input:disabled {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+.settings-card {
+  background: #101a2a;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 20px;
+  min-width: 0;
+}
+.settings-card h2 {
+  margin-top: 0;
+}
+.settings-field {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0;
+  font-weight: 600;
+}
+.settings-field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  font: inherit;
+  background: #0b1321;
+}
+.settings-field input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  font: inherit;
+}
+.settings-card button {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: #111c2d;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.settings-download {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  color: #8db5ff;
+  font-weight: 650;
+  text-decoration: none;
+}
+.settings-card button:focus-visible,
+.settings-download:focus-visible,
+.settings-field select:focus-visible,
+.settings-field input:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+@media (max-width: 360px) {
+  .settings-card {
+    padding: 16px;
   }
 }

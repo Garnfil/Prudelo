@@ -80,7 +80,7 @@ export function authRoutes(runtime: FoundationRuntime) {
       req.session.userId = user.id;
       req.session.csrfToken = randomToken();
       await save(req);
-      res.set('Cache-Control', 'no-store').redirect(`${runtime.config.webOrigin}/chat`);
+      res.set('Cache-Control', 'no-store').redirect(`${runtime.config.webOrigin}/budget`);
     } catch (error) {
       const reason =
         error instanceof AppError && error.code === 'OWNER_NOT_ALLOWED'

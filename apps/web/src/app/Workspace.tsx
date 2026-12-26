@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   RefreshCw,
   Sprout,
+  MoreHorizontal,
 } from 'lucide-react';
 import { getMe, logout, getFinance } from '../lib/api';
 import { TransactionsPage } from '../features/transactions/TransactionsPage';
@@ -26,6 +27,7 @@ import { SetupCard } from '../features/accounts/SetupCard';
 import type { MeResponse } from '@prudelo/contracts';
 import styles from './Workspace.module.css';
 import { ChatConversation } from '../features/chat/ChatConversation';
+import { SettingsPage } from '../features/settings/SettingsPage';
 
 const money = (value: number) =>
   new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value / 100);
@@ -73,21 +75,23 @@ export function Workspace() {
   const me = query.data;
   if (!me.authenticated || !me.user) return <Navigate to="/login" replace />;
   const page =
-    location.pathname === '/gmail'
-      ? 'Gmail'
-      : location.pathname === '/review'
-        ? 'Review'
-        : location.pathname === '/obligations'
-          ? 'Obligations'
-          : location.pathname === '/transactions'
-            ? 'Transactions'
-            : location.pathname === '/budget'
-              ? 'Budget'
-              : location.pathname === '/accounts'
-                ? 'Accounts'
-                : location.pathname === '/settings'
-                  ? 'Settings'
-                  : 'Chat';
+    location.pathname === '/chat'
+      ? 'Chat'
+      : location.pathname === '/gmail'
+        ? 'Gmail'
+        : location.pathname === '/review'
+          ? 'Review'
+          : location.pathname === '/obligations'
+            ? 'Obligations'
+            : location.pathname === '/transactions'
+              ? 'Transactions'
+              : location.pathname === '/budget'
+                ? 'Budget'
+                : location.pathname === '/accounts'
+                  ? 'Accounts'
+                  : location.pathname === '/settings'
+                    ? 'Settings'
+                    : 'Budget';
 
   return (
     <div className={styles.shell}>
@@ -95,7 +99,7 @@ export function Workspace() {
         Skip to content
       </a>
       <aside className={styles.sidebar} aria-label="Primary navigation">
-        <NavLink to="/chat" className={styles.brand ?? ''}>
+        <NavLink to="/budget" className={styles.brand ?? ''}>
           <span className={styles.logo}>p.</span>prudelo.
         </NavLink>
         <div className={styles.workspaceLabel}>
@@ -104,6 +108,13 @@ export function Workspace() {
         </div>
         <p className={styles.navCaption}>YOUR FINANCES</p>
         <nav className={styles.nav}>
+          <NavLink
+            to="/budget"
+            className={({ isActive }) => (isActive ? styles.active : styles.navItem)}
+          >
+            <ChartNoAxesCombined size={18} />
+            Budget
+          </NavLink>
           <NavLink
             to="/chat"
             className={({ isActive }) => (isActive ? styles.active : styles.navItem)}
@@ -141,13 +152,6 @@ export function Workspace() {
           >
             <CalendarDays size={18} />
             Obligations
-          </NavLink>
-          <NavLink
-            to="/budget"
-            className={({ isActive }) => (isActive ? styles.active : styles.navItem)}
-          >
-            <ChartNoAxesCombined size={18} />
-            Budget
           </NavLink>
         </nav>
         <div className={styles.sidebarBottom}>
@@ -190,7 +194,10 @@ export function Workspace() {
           </NavLink>
         </header>
         <div className={styles.body}>
-          <main id="workspace-main" className={styles.main}>
+          <main
+            id="workspace-main"
+            className={`${styles.main} ${page === 'Budget' ? styles.budgetMain : ''}`}
+          >
             {page === 'Chat' ? (
               <>
                 <div className={styles.intro}>
@@ -208,11 +215,15 @@ export function Workspace() {
                 page,
               ) ? (
               !me.user.setupCompleted ? (
-                <section className={styles.ready}>
-                  <h1>Complete your setup first.</h1>
-                  <p>Add your accounts and opening balances from Chat.</p>
-                  <NavLink to="/chat">Complete setup →</NavLink>
-                </section>
+                page === 'Budget' ? (
+                  <SetupCard me={me} />
+                ) : (
+                  <section className={styles.ready}>
+                    <h1>Complete your setup first.</h1>
+                    <p>Add your accounts and opening balances from Chat.</p>
+                    <NavLink to="/chat">Complete setup →</NavLink>
+                  </section>
+                )
               ) : finance.isPending ? (
                 <p role="status">Loading your finances…</p>
               ) : finance.error ? (
@@ -236,6 +247,29 @@ export function Workspace() {
                   <BudgetPage me={me} />
                 )
               ) : null
+            ) : page === 'Settings' ? (
+              <>
+                <div className={styles.intro}>
+                  <span className={styles.eyebrow}>YOUR WORKSPACE</span>
+                  <h1>Settings.</h1>
+                </div>
+                <SettingsPage me={me} />
+                <section className={styles.ready}>
+                  <h2>Signed in with Google</h2>
+                  <p>{me.user.email}</p>
+                  <p>Timezone: {me.user.timezone}</p>
+                  <NavLink to="/gmail">Manage Gmail connection and manual sync →</NavLink>
+                  <button
+                    className={styles.signout}
+                    disabled={signOut.isPending}
+                    onClick={() => signOut.mutate()}
+                  >
+                    <LogOut size={16} />
+                    {signOut.isPending ? 'Signing out…' : 'Sign out'}
+                  </button>
+                  {signOut.error && <p role="alert">{signOut.error.message}</p>}
+                </section>
+              </>
             ) : (
               <>
                 <div className={styles.intro}>
@@ -260,22 +294,72 @@ export function Workspace() {
               </>
             )}
           </main>
-          <ContextRail
-            me={me}
-            finance={finance.data}
-            failed={finance.isError}
-            upcoming={upcoming.data?.items}
-            upcomingFailed={upcoming.isError}
-          />
+          {page !== 'Budget' && (
+            <ContextRail
+              me={me}
+              finance={finance.data}
+              failed={finance.isError}
+              upcoming={upcoming.data?.items}
+              upcomingFailed={upcoming.isError}
+            />
+          )}
         </div>
         <nav className={styles.mobileNav} aria-label="Mobile navigation">
-          <NavLink to="/chat">Chat</NavLink>
-          <NavLink to="/review">Review</NavLink>
-          <NavLink to="/transactions">Transactions</NavLink>
-          <NavLink to="/accounts">Accounts</NavLink>
-          <NavLink to="/obligations">Obligations</NavLink>
-          <NavLink to="/budget">Budget</NavLink>
-          <NavLink to="/settings">Settings</NavLink>
+          <NavLink to="/budget">
+            <ChartNoAxesCombined size={17} />
+            <span>Budget</span>
+          </NavLink>
+          <NavLink to="/transactions">
+            <ArrowLeftRight size={17} />
+            <span>Activity</span>
+          </NavLink>
+          <NavLink to="/chat">
+            <MessagesSquare size={17} />
+            <span>Chat</span>
+          </NavLink>
+          <details className={styles.mobileMore}>
+            <summary>
+              <MoreHorizontal size={17} />
+              <span>More</span>
+            </summary>
+            <div className={styles.mobileMoreMenu}>
+              <NavLink
+                to="/review"
+                onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}
+              >
+                <Inbox size={16} />
+                Review
+              </NavLink>
+              <NavLink
+                to="/accounts"
+                onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}
+              >
+                <Wallet size={16} />
+                Accounts
+              </NavLink>
+              <NavLink
+                to="/obligations"
+                onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}
+              >
+                <CalendarDays size={16} />
+                Obligations
+              </NavLink>
+              <NavLink
+                to="/gmail"
+                onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}
+              >
+                <RefreshCw size={16} />
+                Gmail imports
+              </NavLink>
+              <NavLink
+                to="/settings"
+                onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}
+              >
+                <Settings2 size={16} />
+                Settings
+              </NavLink>
+            </div>
+          </details>
         </nav>
       </div>
     </div>
