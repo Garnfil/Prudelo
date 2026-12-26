@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { Navigate, NavLink, useLocation } from 'react-router-dom';
 import {
@@ -179,7 +180,9 @@ export function Workspace() {
           </div>
         </div>
       </aside>
-      <div className={styles.app}>
+      <div
+        className={`${styles.app} ${page === 'Chat' && me.user.setupCompleted ? styles.chatShell : ''}`}
+      >
         <header className={styles.header}>
           <div>
             <span className={styles.mobileBrand}>prudelo.</span>
@@ -193,24 +196,19 @@ export function Workspace() {
             Gmail imports
           </NavLink>
         </header>
-        <div className={styles.body}>
+        <div
+          className={`${styles.body} ${page === 'Chat' && me.user.setupCompleted ? styles.chatBody : ''}`}
+        >
           <main
             id="workspace-main"
-            className={`${styles.main} ${page === 'Budget' ? styles.budgetMain : ''}`}
+            className={`${styles.main} ${page === 'Budget' ? styles.budgetMain : ''} ${page === 'Chat' && me.user.setupCompleted ? styles.chatMain : ''}`}
           >
             {page === 'Chat' ? (
-              <>
-                <div className={styles.intro}>
-                  <span className={styles.eyebrow}>A LITTLE CLARITY, EVERY DAY</span>
-                  <h1>
-                    Make room for
-                    <br />
-                    better money habits.
-                  </h1>
-                  <p>A clear view of your money. One conversation at a time.</p>
-                </div>
-                {!me.user.setupCompleted ? <SetupCard me={me} /> : <ChatConversation me={me} />}
-              </>
+              !me.user.setupCompleted ? (
+                <SetupCard me={me} />
+              ) : (
+                <ChatConversation me={me} />
+              )
             ) : ['Accounts', 'Transactions', 'Budget', 'Review', 'Obligations', 'Gmail'].includes(
                 page,
               ) ? (
@@ -301,6 +299,7 @@ export function Workspace() {
               failed={finance.isError}
               upcoming={upcoming.data?.items}
               upcomingFailed={upcoming.isError}
+              compactChat={page === 'Chat'}
             />
           )}
         </div>
@@ -372,16 +371,27 @@ function ContextRail({
   failed,
   upcoming,
   upcomingFailed,
+  compactChat,
 }: {
   me: MeResponse;
   finance: Finance | undefined;
   failed: boolean;
   upcoming: Obligation[] | undefined;
   upcomingFailed: boolean;
+  compactChat: boolean;
 }) {
+  const [wideLayout, setWideLayout] = useState(
+    () => window.matchMedia('(min-width: 951px)').matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 951px)');
+    const update = () => setWideLayout(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
   const budget = finance?.budget;
-  return (
-    <aside className={styles.context} aria-label="Financial context">
+  const sections = (
+    <>
       <section>
         <div className={styles.contextHeading}>
           <h2>Your week</h2>
@@ -463,6 +473,18 @@ function ContextRail({
           <br />A little more peace of mind.
         </span>
       </p>
+    </>
+  );
+  return (
+    <aside className={styles.context} aria-label="Financial context">
+      {compactChat && !wideLayout ? (
+        <details className={styles.contextDisclosure}>
+          <summary>Financial context</summary>
+          <div>{sections}</div>
+        </details>
+      ) : (
+        sections
+      )}
     </aside>
   );
 }

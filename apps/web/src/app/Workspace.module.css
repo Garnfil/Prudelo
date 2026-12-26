@@ -159,6 +159,9 @@
   background: radial-gradient(ellipse at 75% 0%, #142442 0%, #0c1423 42%, #0b111e 100%);
   box-shadow: 0 22px 55px #0005;
 }
+.chatShell {
+  height: calc(100dvh - 24px);
+}
 .header {
   min-height: 64px;
   padding: 12px 30px;
@@ -202,6 +205,17 @@
   grid-template-columns: minmax(0, 1fr) 270px;
   min-height: calc(100dvh - 88px);
 }
+.chatBody {
+  height: calc(100% - 64px);
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  overflow: hidden;
+}
+.chatMain {
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
 .main {
   min-width: 0;
   padding: 38px clamp(24px, 4vw, 58px) 34px;
@@ -243,6 +257,20 @@
   padding: 38px 22px 25px;
   border-left: 1px solid #202c40;
   background: #0b1220a6;
+}
+.contextDisclosure {
+  display: contents;
+}
+.contextDisclosure > summary {
+  display: none;
+}
+.contextDisclosure > div {
+  display: contents;
+}
+@media (min-width: 951px) {
+  .contextDisclosure:not([open]) > div {
+    display: contents;
+  }
 }
 .context section + section {
   padding-top: 21px;
@@ -330,67 +358,6 @@
   color: #82adff;
   font-size: 13px;
   font-weight: 650;
-}
-.chatViews {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 18px;
-}
-.chatViews button {
-  padding: 7px 11px;
-  border: 1px solid #344661;
-  border-radius: 7px;
-  color: #dce8ff;
-  background: #16243a;
-  cursor: pointer;
-}
-.chatViews button:hover:not(:disabled) {
-  background: #203452;
-}
-.chatViews button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.readyIcon {
-  display: inline-flex;
-  margin-bottom: 14px;
-  padding: 10px;
-  border-radius: 50%;
-  color: #7faaff;
-  background: #172b4d;
-}
-.composer {
-  display: flex;
-  gap: 10px;
-  margin-top: 28px;
-  padding: 11px;
-  border: 1px solid #293750;
-  border-radius: 10px;
-  background: #111b2a;
-}
-.composer input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  color: #edf3ff;
-  background: transparent;
-  font-size: 13px;
-}
-.composer button {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 8px;
-  color: #fff;
-  background: #3978eb;
-}
-.composerNote {
-  margin-top: 9px;
-  color: #91a1b8;
-  text-align: center;
-  font-size: 10px;
 }
 .accountRow {
   display: flex;
@@ -486,6 +453,13 @@
     border-left: 0;
     border-top: 1px solid #202c40;
   }
+  .chatBody {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .chatMain {
+    min-height: 0;
+  }
   .context section + section {
     border-top: 0;
     padding-top: 0;
@@ -493,6 +467,42 @@
   .context section:nth-of-type(3),
   .context .contextFooter {
     display: none;
+  }
+  .contextDisclosure {
+    display: block;
+  }
+  .contextDisclosure > summary {
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+    color: #b9c7dc;
+    font-size: 11px;
+    cursor: pointer;
+    list-style: none;
+  }
+  .contextDisclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+  .contextDisclosure > summary::after {
+    content: '+';
+    margin-left: auto;
+    color: #8eb4f4;
+    font-size: 17px;
+  }
+  .contextDisclosure[open] > summary::after {
+    content: '−';
+  }
+  .contextDisclosure > div {
+    display: none;
+  }
+  .contextDisclosure[open] > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .contextDisclosure section + section {
+    border: 0;
+    padding: 0;
   }
 }
 @media (max-width: 700px) {
@@ -507,6 +517,12 @@
     margin: 0;
     border: 0;
     border-radius: 0;
+  }
+  .chatShell {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: 100dvh;
+    min-height: 100dvh;
   }
   .header {
     min-height: 60px;
@@ -533,6 +549,17 @@
   .body {
     min-height: auto;
   }
+  .chatBody {
+    display: grid;
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .chatMain {
+    display: flex;
+    min-height: 0;
+    padding: 0;
+  }
   .mobileNav {
     position: fixed;
     inset: auto 0 0;
@@ -543,6 +570,56 @@
     padding: 7px 4px max(7px, env(safe-area-inset-bottom));
     border-top: 1px solid #26344a;
     background: #0a1120f5;
+  }
+  .app:has(.chatBody) .mobileNav {
+    position: relative;
+    inset: auto;
+  }
+  .context:has(.contextDisclosure) {
+    display: block;
+    padding: 0 14px;
+    border-top: 1px solid #202c40;
+  }
+  .contextDisclosure {
+    display: block;
+  }
+  .contextDisclosure > summary {
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+    color: #b9c7dc;
+    font-size: 11px;
+    cursor: pointer;
+    list-style: none;
+  }
+  .contextDisclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+  .contextDisclosure > summary::after {
+    content: '+';
+    margin-left: auto;
+    color: #8eb4f4;
+    font-size: 17px;
+  }
+  .contextDisclosure[open] > summary::after {
+    content: '−';
+  }
+  .contextDisclosure > div {
+    display: none;
+  }
+  .contextDisclosure[open] > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 2px 0 14px;
+  }
+  .contextDisclosure section + section {
+    border: 0;
+    padding: 0;
+  }
+  .contextDisclosure section:nth-of-type(3),
+  .contextDisclosure .contextFooter {
+    display: none;
   }
   .mobileNav > a,
   .mobileMore > summary {

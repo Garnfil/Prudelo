@@ -71,6 +71,7 @@ test('chat preserves recoverable drafts and opens staged proposals in the confir
   let failOnce = true;
   let savedTurns: Array<Record<string, unknown>> = [];
   let submittedContext: string[] | undefined;
+  const submittedRequestIds: string[] = [];
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url()),
       path = url.pathname.replace('/api', ''),
@@ -98,8 +99,12 @@ test('chat preserves recoverable drafts and opens staged proposals in the confir
     if (path === '/chat/messages' && method === 'GET')
       return route.fulfill({ json: { items: savedTurns } });
     if (path === '/chat/messages' && method === 'POST') {
-      submittedContext = (route.request().postDataJSON() as { contextTurnIds?: string[] })
-        .contextTurnIds;
+      const body = route.request().postDataJSON() as {
+        contextTurnIds?: string[];
+        clientRequestId: string;
+      };
+      submittedContext = body.contextTurnIds;
+      submittedRequestIds.push(body.clientRequestId);
       if (failOnce) {
         failOnce = false;
         return route.fulfill({
@@ -125,12 +130,24 @@ test('chat preserves recoverable drafts and opens staged proposals in the confir
     return route.fulfill({ status: 200, json: {} });
   });
   await page.goto('/chat');
+  await expect(
+    page.getByRole('heading', { name: 'What would you like to do today?' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Record an expense' })).toBeVisible();
   const composer = page.getByRole('textbox', { name: 'Message Prudelo' });
+  await composer.fill('First line');
+  await composer.press('Shift+Enter');
+  await composer.type('second line');
+  await expect(composer).toHaveValue('First line\nsecond line');
   await composer.fill('I spent ₱100 today from GCash');
-  await page.getByRole('button', { name: 'Send message' }).click();
+  await composer.press('Enter');
   await expect(page.getByRole('alert')).toContainText('AI is temporarily unavailable.');
   await expect(composer).toHaveValue('I spent ₱100 today from GCash');
+  await expect(composer).toBeFocused();
+  const retryRequestId = submittedRequestIds[0];
   await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(composer).toBeFocused();
+  expect(submittedRequestIds[1]).toBe(retryRequestId);
   await page.getByRole('button', { name: 'Review proposed change' }).click();
   await expect(page.getByRole('heading', { name: 'Proposed change' })).toBeVisible();
   await expect(page.getByText(/Expense · GCash · 2026-11-20/)).toBeVisible();
@@ -140,13 +157,46 @@ test('chat preserves recoverable drafts and opens staged proposals in the confir
   await expect(page.getByRole('link', { name: 'Open transactions →' })).toBeVisible();
   expect(submittedContext).toEqual([]);
   await page.getByRole('button', { name: 'New chat' }).click();
-  await expect(page.getByText('Your money, in context.')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'What would you like to do today?' }),
+  ).toBeVisible();
+  await composer.fill('Keep this draft while I check history.');
   await page.getByRole('button', { name: 'History' }).click();
   await expect(page.getByText('I spent ₱100 today from GCash')).toBeVisible();
-  await page.getByRole('button', { name: 'Return to chat' }).click();
-  await expect(page.getByText('Your money, in context.')).toBeVisible();
+  await expect(page.getByText(/I staged a proposal for your review/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review proposed change' })).toBeVisible();
+  await page.getByRole('button', { name: 'Review proposed change' }).click();
+  await expect(page.getByRole('heading', { name: 'Proposed change' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Recent conversations' })).not.toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'What would you like to do today?' }),
+  ).toBeVisible();
+  await expect(composer).toHaveValue('Keep this draft while I check history.');
   await page.reload();
-  await expect(page.getByText('Your money, in context.')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'What would you like to do today?' }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'History' }).click();
   await expect(page.getByText('I spent ₱100 today from GCash')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 430 });
+  const historyDialog = page.getByRole('dialog', { name: 'Recent conversations' });
+  await expect(historyDialog).toBeVisible();
+  await historyDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'What would you like to do today?' }),
+  ).toBeVisible();
+  await expect(page.getByText('Financial context')).toBeVisible();
+  await composer.fill('line one\nline two\nline three\nline four\nline five\nline six\nline seven');
+  const composerBox = await composer.boundingBox();
+  const mobileNavBox = await page
+    .getByRole('navigation', { name: 'Mobile navigation' })
+    .boundingBox();
+  expect(composerBox).not.toBeNull();
+  expect(mobileNavBox).not.toBeNull();
+  expect(composerBox!.y + composerBox!.height).toBeLessThanOrEqual(mobileNavBox!.y);
+  await page.getByText('Financial context').click();
+  await expect(page.getByRole('heading', { name: 'Your week' })).toBeVisible();
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await expect(page.getByRole('heading', { name: 'Your week' })).toBeVisible();
 });
